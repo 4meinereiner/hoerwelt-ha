@@ -15,7 +15,7 @@ Falls bereits manuell installiert, keine zweite Kopie des Ordners anlegen. Vor �
 
 ## Funktionen und Grenzen
 
-Play/Pause/Stop, Titel, Status, Dauer, Position, Lautstärke sowie weitere Transportaktionen abhängig von der MediaSession. Die vorhandenen MQTT-Discovery-Tasten öffnen die Medien-Apps separat. Startfreigaben und Hörzeitregeln werden auf dem Android-Gerät geprüft. Keine retained Befehle. Gerätebezogene Broker-ACL sind Voraussetzung für Isolation. Der Adapter soll dem bestehenden MQTT-Gerät zugeordnet werden; diese Zuordnung sowie tatsächlicher HA-Betrieb sind noch praktisch zu prüfen.
+Play/Pause/Stop, Titel, Status, Dauer, Position, Lautstärke sowie weitere Transportaktionen abhängig von der MediaSession. Die vorhandenen MQTT-Discovery-Tasten öffnen die Medien-Apps separat. Startfreigaben und Hörzeitregeln werden auf dem Android-Gerät geprüft. Keine retained Befehle. Gerätebezogene Broker-ACL sind Voraussetzung für Isolation. Der Adapter soll dem bestehenden MQTT-Gerät zugeordnet werden; diese Zuordnung und der Betrieb mit echten Samsung-Geräten sind noch praktisch zu prüfen.
 
 ## Entwicklung und Aktualisierung
 
@@ -23,5 +23,5 @@ Verbindliche Entwicklungsquelle: [4meinereiner/freekiosk, Branch hoerwelt-instan
 
 Dieses Repository ist der Installationskanal. Bis zur ersten regulären GitHub-Release installiert Marketplace den Stand von `main`. Aktualisierungen bewusst aus einem geprüften, festgelegten Quellcommit übernehmen; Version im Manifest erhöhen, Tests wiederholen und erst dann veröffentlichen. Keine automatische Übernahme ungeprüfter Android-Entwicklungsstände. Automatischer Repository-Sync ist noch nicht eingerichtet.
 
-Tests ohne echte HA-Instanz: `python -m unittest discover -s tests`. Die übernommenen Fixtures wurden im Android-Projekt erfolgreich ausgeführt; ein realer Marketplace-/HA-Test ist noch offen.
+Tests ohne echte HA-Instanz: `python -m unittest discover -s tests`. Die übernommenen Fixtures wurden im Android-Projekt erfolgreich ausgeführt; der erste reale Marketplace-/HA-Test mit virtuellen MQTT-Daten ist bestanden. [Praktisches Testprotokoll](TESTPROTOKOLL.md).
 

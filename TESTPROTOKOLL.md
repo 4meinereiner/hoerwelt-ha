@@ -1,0 +1,28 @@
+# Praktischer Test · HA-Adapter 0.1.0 · 09.12.2026
+
+Quelle: Nutzerbericht, Screenshot der Standard-Medienansicht und tatsächlich empfangene MQTT-Nachrichten. Installationsstand aus [Commit 4eb16be](https://github.com/4meinereiner/hoerwelt-ha/commit/4eb16be724d3fdbbbdb221610f12654c8072977f). Kein angeschlossenes Samsung während dieser Prüfung; keine Android-Regeldurchsetzung nachgewiesen.
+
+## Bestanden
+
+- Installation über den Home-Assistant-Marketplace als benutzerdefiniertes Repository, Konfiguration und Anlegen der MediaPlayer-Entität.
+- Separates virtuelles MQTT-Gerät mit Präfix `hoerwelt-lab/hoerwelt-0000000000000001_hw03_test`. Empfang von Availability, Gerätestatus und Mediensnapshot; Anzeige des simulierten Titels, App Voice, pausierter Wiedergabe, 12:34 / 1:00:00 und Lautstärke 40 %.
+- Standard-Medienansicht mit Play, vor/zurück, Positions- und Lautstärkeregler sichtbar.
+- Ausgehende Befehle auf dem eigenen Testpräfix:
+
+| Topic-Suffix | Payload | Befund |
+|---|---|---|
+| set/player | play (zweimal) | korrekt empfangen |
+| set/player | next | korrekt empfangen |
+| set/volume | 74 (zweimal) | korrekt empfangen |
+| set/player | JSON: package de.ph1b.audiobook, action seek, position_ms 1800000 | korrekt empfangen |
+| set/player | JSON: package de.ph1b.audiobook, action seek, position_ms 1211000 | korrekt empfangen |
+
+Alle sieben empfangenen Nachrichten mit QoS 0 und retain=false. Ursache der wiederholten Play-/Lautstärkebefehle nicht bestimmt; kein daraus abgeleiteter Fehler. Seek entspricht 30:00 und 20:11 Minuten.
+
+## Testgrenzen und nächste Abnahme
+
+Das einfache HA-Skript sendet einen konstanten pausierten Status im Abstand von fünf Sekunden für etwa 30 Minuten. Es reagiert nicht auf Befehle. Die 20-Sekunden-Snapshot-Gültigkeit ist implementiert; eine separat gemessene Ablauf-/Reconnect-Prüfung in echtem HA ist offen. Die Play/Pause-Taste ist zustandsabhängig. Separate Stop-Schaltfläche im Screenshot nicht sichtbar; Stop über HA-Aktion möglich, aber nicht praktisch bestätigt. Pause, Stop und previous über diesen Adapter noch nicht im MQTT-Mitschnitt bestätigt. Keine Aussagen zu tatsächlicher Android-Ausführung aus diesen simulierten Daten.
+
+Offen: zwei echte A15, richtige Zuordnung zum vorhandenen MQTT-Gerät im HA-Register, getrennte Broker-ACL, Geräteisolation, Offline/Realtime-Reconnect, weitere Transportaktionen, Sperren/Limits/Bonus, Marketplace-Update auf neue Version. Frühere automatisierte Fixtures bestanden im Hauptprojekt; hier kein neuer CI-Lauf.
+
+**Nutzerentscheidung:** Keine zusätzliche interaktive Gerätesimulation entwickeln. Restliche B2-Praxisprüfungen mit den realen Samsung-Geräten nachholen; B3/B4 können bis dahin gemeinsam entwickelt und automatisiert geprüft werden. Keine vollständige B2-Freigabe. Die Testinstallation und das einfache Skript sind vom Nutzer eingerichtet; in dieser Dokumentationsrunde keine HA- oder Geräteänderung.
