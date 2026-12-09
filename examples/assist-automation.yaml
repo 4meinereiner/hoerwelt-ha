@@ -1,0 +1,17 @@
+# Optionale Assist-Automation für ein vertrauenswürdiges HA-Mikrofon.
+alias: Hörwelt · Assist-Durchsage an beide
+triggers:
+  - trigger: conversation
+    command: "Durchsage an beide {message}"
+actions:
+  - action: hoerwelt.announce
+    target:
+      entity_id:
+        - media_player.hoerwelt_1_mediaplayer
+        - media_player.hoerwelt_2_mediaplayer
+    data:
+      text: "{{ trigger.slots.message }}"
+      volume: 60
+      beep: true
+  - set_conversation_response: "Die Durchsage wurde an Hörwelt gesendet."
+mode: single

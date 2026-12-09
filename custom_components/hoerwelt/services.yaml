@@ -1,0 +1,31 @@
+announce:
+  name: Eltern-Durchsage senden
+  description: Sendet Text an gekoppelte Hörwelt-Geräte. Der Ausgabepegel gilt für diese Durchsage.
+  target:
+    entity:
+      integration: hoerwelt
+      domain: media_player
+  fields:
+    text:
+      required: true
+      selector:
+        text:
+    volume:
+      default: 60
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: slider
+          unit_of_measurement: "%"
+    beep:
+      default: false
+      selector:
+        boolean:
+stop_announcement:
+  name: Eltern-Durchsage stoppen
+  description: Bricht die laufende Eltern-Durchsage auf dem Zielgerät ab.
+  target:
+    entity:
+      integration: hoerwelt
+      domain: media_player

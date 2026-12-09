@@ -25,3 +25,25 @@ Dieses Repository ist der Installationskanal. Bis zur ersten regulären GitHub-R
 
 Tests ohne echte HA-Instanz: `python -m unittest discover -s tests`. Die übernommenen Fixtures wurden im Android-Projekt erfolgreich ausgeführt; der erste reale Marketplace-/HA-Test mit virtuellen MQTT-Daten ist bestanden. [Praktisches Testprotokoll](TESTPROTOKOLL.md).
 
+
+
+## Phase E · Teststand 0.2.0
+
+Android Code 62 meldet die Netzwerk-Audiofähigkeit. Die bestehende Entity-ID und der B2-Transport bleiben kompatibel. `media_player.play_media` sowie über HA erzeugte Audio-Dateien aus `tts.speak` verwenden den regulären HTTP(S)-Audiopfad und verbrauchen Hörzeit. Die HA-Instanz muss eine für die Geräte erreichbare URL liefern. Code 61 behält die bisherigen Mediaplayer-Funktionen.
+
+Für lokale Elternansagen unter „Elternmodus → Home Assistant und MQTT“ pro Gerät einen eigenen zufälligen Hex-Schlüssel koppeln (64 Zeichen, z. B. erzeugt mit `openssl rand -hex 32`). In einer isolierten HA-Instanz unter `configuration.yaml` die exakten MQTT-Gerätepräfixe eintragen. Platzhalter durch reale Präfixe ersetzen.
+
+```yaml
+hoerwelt:
+  announcement_keys:
+    freekiosk/hoerwelt-0123456789abcdef_hw03: !secret hoerwelt_1_announcement_key
+    freekiosk/hoerwelt-fedcba9876543210_hw03: !secret hoerwelt_2_announcement_key
+```
+
+- `hoerwelt.announce` und `hoerwelt.stop_announcement` erwarten explizite Hörwelt-Entity-Ziele. Der Ausgabepegel wirkt pro Auftrag. Mit getrennten Entity-Zielen sind verschiedene Pegel für beide Samsung möglich.
+- [HA-Paket](examples/announcement-package.yaml) für Helfer und Skripte und [Dashboard-Karte](examples/dashboard.yaml) für Empfänger, Text, Pegel, Signalton, Stopp und Status übernehmen. Beispiel-Entity-IDs in allen Dateien ersetzen. Der Text-Helfer unterstützt bis zu 255 Zeichen, der direkte Aktionsaufruf bis 420 UTF-16-Einheiten.
+- [Assist-Beispiel](examples/assist-automation.yaml) optional in einer vertrauenswürdigen HA-Umgebung testen. Die lokale Assist-Pipeline kann Wyoming/Whisper für freie deutsche Texte verwenden. Der Satz-Trigger gibt den Wildcard-Slot an die Hörwelt-Aktion weiter. Kindergeräte benötigen kein Mikrofon. Wer Zugriff auf den aktivierten Sprachendpunkt oder die HA-Aktion besitzt, kann damit eine Durchsage auslösen. HA-Automations-Traces können Eingabetext enthalten.
+- HA veröffentlicht je Ziel unter `<prefix>/set/announcement/speak` oder `.../stop`, QoS 1, retain=false. Hörwelt meldet nur ID, Status, Fehler und Zeit unter `<prefix>/announcement/status`. Das Dashboard unterscheidet Broker-Auftrag und Geräte-Rückmeldung. Bei einem offline Ziel erscheint ein Fehler in der HA-Aktion. Bereits laufende Aufträge melden beim Verbindungsverlust einen Verbindungsfehler.
+- Broker-Rechte auf einzelne Präfixe und die konkret benötigten Topics begrenzen. Nur vertrauenswürdige HA-Administratoren sollen die Schlüssel besitzen. Keine Familien-Clients mit Schreibrecht auf Administrationsaktionen wie Moduswechsel oder Skriptausführung ausstatten. In geteilten Netzen MQTT mit TLS einsetzen. Die Gerätesignatur schützt die Autorisierung. Vertraulichkeit setzt TLS und eingeschränkte Broker-Leserechte voraus.
+
+`python -m unittest discover -s tests` startet die isolierten Fixtures. Die Phase-E-Fassung ist ein Testkandidat. Produktive Übernahme erst nach der Geräteabnahme.

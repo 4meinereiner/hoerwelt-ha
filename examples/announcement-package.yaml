@@ -1,0 +1,74 @@
+# In einem HA-Testsystem als Paket laden. Beispiel-Entitäts-IDs ersetzen.
+input_select:
+  hoerwelt_ziel:
+    name: Durchsage an
+    options: ["Hörwelt 1", "Hörwelt 2", "Beide"]
+input_text:
+  hoerwelt_durchsage:
+    name: Durchsagetext
+    max: 255
+input_boolean:
+  hoerwelt_signalton:
+    name: Signalton
+input_number:
+  hoerwelt_pegel_1:
+    name: Durchsagepegel Hörwelt 1
+    min: 0
+    max: 100
+    step: 1
+    initial: 60
+  hoerwelt_pegel_2:
+    name: Durchsagepegel Hörwelt 2
+    min: 0
+    max: 100
+    step: 1
+    initial: 60
+script:
+  hoerwelt_durchsage_senden:
+    alias: Hörwelt · Durchsage senden
+    fields:
+      message:
+        description: Optionaler Text aus Assist. Leer verwendet die Texteingabe.
+    sequence:
+      - variables:
+          spoken: "{{ message | default(states('input_text.hoerwelt_durchsage'), true) }}"
+          receiver: "{{ states('input_select.hoerwelt_ziel') }}"
+      - condition: template
+        value_template: "{{ spoken | trim | length > 0 }}"
+      - if: "{{ receiver in ['Hörwelt 1', 'Beide'] }}"
+        then:
+          - action: hoerwelt.announce
+            continue_on_error: true
+            target:
+              entity_id: media_player.hoerwelt_1_mediaplayer
+            data:
+              text: "{{ spoken }}"
+              volume: "{{ states('input_number.hoerwelt_pegel_1') | int(60) }}"
+              beep: "{{ is_state('input_boolean.hoerwelt_signalton', 'on') }}"
+      - if: "{{ receiver in ['Hörwelt 2', 'Beide'] }}"
+        then:
+          - action: hoerwelt.announce
+            continue_on_error: true
+            target:
+              entity_id: media_player.hoerwelt_2_mediaplayer
+            data:
+              text: "{{ spoken }}"
+              volume: "{{ states('input_number.hoerwelt_pegel_2') | int(60) }}"
+              beep: "{{ is_state('input_boolean.hoerwelt_signalton', 'on') }}"
+  hoerwelt_durchsage_stoppen:
+    alias: Hörwelt · Durchsage stoppen
+    sequence:
+      - variables:
+          receiver: "{{ states('input_select.hoerwelt_ziel') }}"
+      - if: "{{ receiver in ['Hörwelt 1', 'Beide'] }}"
+        then:
+          - action: hoerwelt.stop_announcement
+            continue_on_error: true
+            target:
+              entity_id: media_player.hoerwelt_1_mediaplayer
+      - if: "{{ receiver in ['Hörwelt 2', 'Beide'] }}"
+        then:
+          - action: hoerwelt.stop_announcement
+            continue_on_error: true
+            target:
+              entity_id: media_player.hoerwelt_2_mediaplayer

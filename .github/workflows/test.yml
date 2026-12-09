@@ -1,0 +1,12 @@
+name: Hörwelt HA fixtures
+on:
+  push:
+    branches: [phase-e]
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests

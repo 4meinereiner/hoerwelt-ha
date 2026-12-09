@@ -31,6 +31,7 @@ class Feature(IntFlag):
     PREVIOUS_TRACK = auto()
     SEEK = auto()
     VOLUME_SET = auto()
+    PLAY_MEDIA = auto()
 
 
 class State(Enum):
@@ -51,7 +52,7 @@ class Broker:
         self.sent = []
         self.timers = []
 
-    async def subscribe(self, hass, topic, handler):
+    async def subscribe(self, hass, topic, handler, **kwargs):
         self.subscribers[topic].append(handler)
         return lambda: self.subscribers[topic].remove(handler)
 
@@ -146,3 +147,35 @@ class PlayerTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(two.available)
         broker.expire()
         self.assertFalse(two.available)
+
+class AnnouncementAdapterTest(unittest.IsolatedAsyncioTestCase):
+    async def test_device_isolation_status_timeout_and_disconnect(self):
+        broker = Broker()
+        player = load_player(broker)
+        first = "freekiosk/hoerwelt-0123456789abcdef_hw03"
+        second = "freekiosk/hoerwelt-fedcba9876543210_hw03"
+        one, two = player(first, "Hörwelt 1"), player(second, "Hörwelt 2")
+        hass = SimpleNamespace(data={"hoerwelt_announcement_keys": {first: "01" * 32, second: "02" * 32}})
+        for prefix, entity in ((first, one), (second, two)):
+            entity.hass = hass
+            entity.removers = []
+            await entity.async_added_to_hass()
+            broker.receive(prefix, "availability", "online")
+        await one.async_announce("Essen", volume=55, beep=True)
+        topic, payload, flags = broker.sent[-1]
+        request = json.loads(payload)
+        self.assertEqual(topic, first + "/set/announcement/speak")
+        self.assertEqual(flags, {"qos": 1, "retain": False})
+        self.assertEqual(one.extra_state_attributes["hoerwelt_announcement"]["status"], "sent")
+        self.assertIsNone(two.extra_state_attributes["hoerwelt_announcement"])
+        started = json.dumps({"id": request["id"], "status": "started"})
+        broker.receive(second, "announcement/status", started)
+        self.assertEqual(one.extra_state_attributes["hoerwelt_announcement"]["status"], "sent")
+        broker.receive(first, "announcement/status", started)
+        self.assertEqual(one.extra_state_attributes["hoerwelt_announcement"]["status"], "started")
+        broker.receive(first, "availability", "offline")
+        self.assertEqual(one.extra_state_attributes["hoerwelt_announcement"]["error"], "connection_lost")
+        await two.async_stop_announcement()
+        self.assertEqual(broker.sent[-1][0], second + "/set/announcement/stop")
+        broker.expire()
+        self.assertEqual(two.extra_state_attributes["hoerwelt_announcement"]["error"], "device_timeout")
