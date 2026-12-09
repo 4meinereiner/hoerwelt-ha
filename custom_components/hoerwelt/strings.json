@@ -1,0 +1,19 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hörwelt-Mediaplayer",
+        "data": {
+          "name": "Anzeigename",
+          "prefix": "MQTT-Gerätepräfix (aus der Hörwelt-Diagnose)"
+        }
+      }
+    },
+    "error": {
+      "invalid_prefix": "Bitte das vollständige MQTT-Präfix eines Hörwelt-Geräts angeben."
+    },
+    "abort": {
+      "already_configured": "Dieses Hörwelt-Gerät ist bereits eingerichtet."
+    }
+  }
+}
