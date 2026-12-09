@@ -282,11 +282,17 @@ class HoerweltPlayer(MediaPlayerEntity):
 
     async def _send_announcement(self, action, **data):
         if not self._online:
+            self._clear_job_timer()
+            self._job = {"id": None, "status": "failed", "error": "offline"}
+            self.async_write_ha_state()
             raise HomeAssistantError("Hörwelt is offline")
         key = self.hass.data.get("hoerwelt_announcement_keys", {}).get(self._prefix)
         try:
             order = signed_order(self._prefix, action, key, **data)
         except ValueError as exc:
+            self._clear_job_timer()
+            self._job = {"id": None, "status": "failed", "error": "missing_key" if not key else "invalid_request"}
+            self.async_write_ha_state()
             raise HomeAssistantError(str(exc)) from exc
         self._clear_job_timer()
         self._job = {"id": order["id"], "status": "sent", "error": None}

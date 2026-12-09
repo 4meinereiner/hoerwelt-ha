@@ -175,6 +175,9 @@ class AnnouncementAdapterTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(one.extra_state_attributes["hoerwelt_announcement"]["status"], "started")
         broker.receive(first, "availability", "offline")
         self.assertEqual(one.extra_state_attributes["hoerwelt_announcement"]["error"], "connection_lost")
+        with self.assertRaises(AdapterError):
+            await one.async_announce("Offline")
+        self.assertEqual(one.extra_state_attributes["hoerwelt_announcement"]["error"], "offline")
         await two.async_stop_announcement()
         self.assertEqual(broker.sent[-1][0], second + "/set/announcement/stop")
         broker.expire()

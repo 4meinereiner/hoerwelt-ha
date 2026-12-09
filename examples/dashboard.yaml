@@ -16,5 +16,5 @@ cards:
       {% set labels = {'sent': 'Gesendet', 'received': 'Empfangen', 'started': 'Wiedergabe gestartet', 'completed': 'Abgeschlossen', 'failed': 'Fehlgeschlagen', 'cancelled': 'Abgebrochen'} %}
       {% for target in ['media_player.hoerwelt_1_mediaplayer','media_player.hoerwelt_2_mediaplayer'] %}
       {% set result = state_attr(target, 'hoerwelt_announcement') or {} %}
-      **Hörwelt {{ loop.index }}** · {{ labels.get(result.get('status'), 'Kein Auftrag') }}{% if result.get('error') %} · {{ result.error }}{% endif %}
+      **Hörwelt {{ loop.index }}** · {{ 'Offline' if states(target) in ['unavailable', 'unknown'] else labels.get(result.get('status'), 'Kein Auftrag') }}{% if result.get('error') %} · {{ result.error }}{% endif %}
       {% endfor %}
