@@ -1,0 +1,47 @@
+name: Hörwelt HA validation and release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git rev-parse 'HEAD^{tree}'
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        core: ['2026.11', '2026.12']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run isolated Core integration tests
+        shell: bash
+        env:
+          HA_SERIES: ${{ matrix.core }}
+        run: |
+          if [[ -f tests/h11_integration.py ]]; then
+            bash tests/run-h11.sh "$HA_SERIES"
+          fi
+  release:
+    needs: [test]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the tested HACS version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! -f tests/h11_integration.py ]]; then exit 0; fi
+          version="$(jq -er .version custom_components/hoerwelt/manifest.json)"
+          if ! gh release view "v$version" >/dev/null 2>&1; then
+            gh release create "v$version" --target "$GITHUB_SHA" --title "Hörwelt $version" --notes-file RELEASE.md
+          fi
