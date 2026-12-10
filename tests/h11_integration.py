@@ -12,7 +12,7 @@ from time import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from homeassistant import bootstrap, config_entries
+from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components import mqtt
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
@@ -100,7 +100,9 @@ async def rejects(async_call):
 
 async def test(config):
     hass = HomeAssistant(str(config))
-    await bootstrap.async_from_config_dict({"homeassistant": {}, "lovelace": {}}, hass)
+    loader.async_setup(hass)
+    started = await bootstrap.async_from_config_dict({"homeassistant": {}, "lovelace": {}}, hass)
+    assert started is hass
     assert await async_setup_component(hass, "mqtt", {})
     await hass.async_start()
     broker = Broker()

@@ -24,7 +24,7 @@ MANAGE = vol.Schema({
 })
 SPEAK = vol.Schema({
     vol.Required("entity_id"): cv.entity_ids,
-    vol.Required("text"): vol.All(str, vol.Length(min=1, max=200)),
+    vol.Required("text"): vol.All(str, vol.Length(min=1, max=420)),
     vol.Optional("volume", default=60): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
     vol.Optional("beep", default=False): bool,
 })
