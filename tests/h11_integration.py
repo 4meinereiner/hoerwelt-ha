@@ -137,7 +137,7 @@ async def test(config):
             for prefix in (A, B):
                 flow = await hass.config_entries.flow.async_init("hoerwelt", context={"source": "user"})
                 assert flow["step_id"] == "user", flow
-                assert prefix in str(flow["data_schema"].schema)
+                assert next(iter(flow["data_schema"].schema)).default() == prefix, flow
                 created = await hass.config_entries.flow.async_configure(flow["flow_id"], {"device": prefix})
                 assert created["type"] == "create_entry", created
                 broker.live(prefix)

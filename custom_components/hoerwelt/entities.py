@@ -124,7 +124,7 @@ class ControlSelect(ParentControl, SelectEntity):
 
     @property
     def current_option(self):
-        value = self.device.drafts.get(self.key)
+        value = self.device.drafts.get(self.key, "screen" if self.key == "category" else "device")
         return value if value in self.options else self.options[0]
 
     async def async_select_option(self, option):

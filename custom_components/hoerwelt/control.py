@@ -101,7 +101,7 @@ async def execute(origin, target, request, draft, devices):
             "limit_minutes": draft.get("limit", 60), "bonus_add": draft.get("bonus", 10),
             "blocked": "ON" if draft.get("blocked") else "OFF",
             "limits_enabled": "ON" if draft.get("enabled", True) else "OFF",
-            "category": draft.get("category", "hearing"),
+            "category": draft.get("category", "screen"),
             "week_profile": draft.get("week", "-,-,-,-,-,-,-") + "|" + draft.get("windows", "off"),
             "travel_until": draft.get("travel", "off"),
         }[operation]

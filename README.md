@@ -6,7 +6,7 @@ Für Home Assistant Core ab 2026.11 und Hörwelt Android **Code 66**. Die beiden
 
 ## Installieren und einrichten
 
-1. **HACS → ⋮ → Benutzerdefinierte Repositories.** Füge https://github.com/4meinereiner/hoerwelt-ha als **Integration** hinzu. Lade **Hörwelt Elternzentrale** herunter und starte Home Assistant neu. Ist der Hörwelt-Mediaplayer aus diesem Repository schon installiert, öffne ihn einfach in HACS und aktualisiere ihn.
+1. **Einstellungen → Marketplace → Über Link hinzufügen.** Füge https://github.com/4meinereiner/hoerwelt-ha als **Integration** hinzu. Installiere **Hörwelt Elternzentrale** und starte Home Assistant neu. Ist der Hörwelt-Mediaplayer aus diesem Repository schon installiert, genügt das Update im Marketplace. [Hörwelt im Marketplace öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=4meinereiner&repository=hoerwelt-ha&category=integration)
 2. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Hörwelt.** Wähle das erste erkannte Gerät. Wiederhole die Auswahl für das zweite Gerät. Geräte mit einem bestehenden Hörwelt-Mediaplayer sind bereits eingerichtet. Falls nichts erkannt wird, die Hörwelt-Geräte mit WLAN verbinden. Nur bei abweichendem MQTT-Discovery-Präfix oder fehlenden Discovery-Daten muss im Dialog das Gerätepräfix aus der Hörwelt-Diagnose eingegeben werden.
 3. **Einstellungen → Dashboards → Dashboard hinzufügen.** Wähle ein leeres Dashboard, Titel **Hörwelt**, aktiviere **Nur für Administratoren**. Öffne das Dashboard im Bearbeitungsmodus und wähle **⋮ → Rohkonfigurationseditor**.
 4. Öffne in einem zweiten Tab **Entwicklerwerkzeuge → Aktionen**. Führe **Hörwelt: Elternzentrale exportieren** aus. Kopiere die Antwort ab **title:** bis zum Ende in den Rohkonfigurationseditor und speichere. Nach später neu freigegebenen Apps lassen sich die Ansichten erneut exportieren. Dazu die bestehende Konfiguration vorher sichern, um eigene Anpassungen bei Bedarf zu übernehmen.
@@ -23,7 +23,7 @@ Für Home Assistant Core ab 2026.11 und Hörwelt Android **Code 66**. Die beiden
 
 ## Update und Wechsel von der alten H1-Installation
 
-HACS aktualisiert die Integration. Bestehende Hörwelt-Konfigurationseinträge, Mediaplayer-IDs und MQTT-Gerätezuordnungen bleiben bestehen. Die Dashboardansicht liegt im HA-Dashboard-Speicher. Automatische Updates überschreiben sie nicht. Eigene Schnelltexte und Entwürfe werden pro Geräte-ID gespeichert.
+Der Marketplace aktualisiert die Integration. Das Repository behält das HACS-kompatible Format. Bestehende Hörwelt-Konfigurationseinträge, Mediaplayer-IDs und MQTT-Gerätezuordnungen bleiben bestehen. Die Dashboardansicht liegt im HA-Dashboard-Speicher. Automatische Updates überschreiben sie nicht. Eigene Schnelltexte und Entwürfe werden pro Geräte-ID gespeichert.
 
 Wenn die frühere manuelle H1-Installation mit dem Paketgenerator eingesetzt wurde, deaktiviere nach Sicherung deren Verwaltungsdashboard, Skripte und Automaten. Sonst bleiben die alten MQTT-Schreibwege zusätzlich verfügbar. Alte Verlaufsdaten werden nicht gelöscht. Wechselnde manuelle Sensor-IDs werden nicht automatisch dem Langzeitverlauf der H1.1-Sensoren zugeordnet. Schnelldurchsagen werden beim ersten Einrichten aus den alten Helfern übernommen, sofern diese zu dem Zeitpunkt verfügbar sind.
 
@@ -33,6 +33,6 @@ Regelaktionen, die H1.1-Formulare, der Dashboardexport und die Durchsagedienste 
 
 ## Testumfang und Grenzen
 
-Die CI nutzt offizielle Core-Container für 2026.11 und 2026.12. Geprüft werden der echte HA-Konfigurationsdialog und die Entitäts- und Dienstverwaltung mit einem isolierten MQTT-Testdoppel. HACS-Dialoge, ein produktiver HA-OS-Host sowie die tatsächliche Kommunikation mit den beiden Samsung-Geräten gehören zur praktischen Abnahme.
+Die CI nutzt offizielle Core-Container für 2026.11 und 2026.12. Geprüft werden der echte HA-Konfigurationsdialog und die Entitäts- und Dienstverwaltung mit einem isolierten MQTT-Testdoppel. Marketplace-Dialoge, ein produktiver HA-OS-Host sowie die tatsächliche Kommunikation mit den beiden Samsung-Geräten gehören zur praktischen Abnahme.
 
 Das Android-Hauptrepository bleibt [4meinereiner/freekiosk](https://github.com/4meinereiner/freekiosk/tree/hoerwelt-instandsetzung). H1.1 0.3.0 setzt Android H1 Code 66 voraus.
