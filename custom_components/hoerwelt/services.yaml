@@ -1,0 +1,54 @@
+dashboard:
+  name: Elternzentrale exportieren
+  description: Erzeugt die neun Ansichten mit den aktuellen Entitäts-IDs zum Kopieren in den Dashboard-Rohkonfigurationseditor.
+manage:
+  name: Hörwelt verwalten
+  description: Führt einen bestätigten Elternauftrag für einen Dashboard-Entwurf aus.
+  fields:
+    device:
+      required: true
+      selector:
+        text:
+    operation:
+      required: true
+      selector:
+        text:
+announce:
+  name: Eltern-Durchsage senden
+  description: Sendet Text an gekoppelte Hörwelt-Geräte. Administrator erforderlich.
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: hoerwelt
+              domain: media_player
+          multiple: true
+    text:
+      required: true
+      selector:
+        text:
+    volume:
+      default: 60
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+    beep:
+      default: false
+      selector:
+        boolean:
+stop_announcement:
+  name: Eltern-Durchsage stoppen
+  description: Bricht die laufende Eltern-Durchsage auf den Zielgeräten ab. Administrator erforderlich.
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: hoerwelt
+              domain: media_player
+          multiple: true

@@ -1,0 +1,203 @@
+"""Exercise real Home Assistant Core with a deterministic MQTT broker fixture."""
+
+import asyncio
+from collections import defaultdict
+from fnmatch import fnmatchcase
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+from time import time
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from homeassistant import bootstrap, config_entries
+from homeassistant.components import mqtt
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.helpers import device_registry as dr
+from homeassistant.setup import async_setup_component
+
+A = "freekiosk/hoerwelt-0123456789abcdef_hw03"
+B = "freekiosk/hoerwelt-1123456789abcdef_hw03"
+VIEW_COUNT = 9
+
+
+class Broker:
+    def __init__(self):
+        self.listeners = defaultdict(list)
+        self.retained = {}
+        self.messages = []
+        self.revision = defaultdict(int)
+
+    async def subscribed(self, hass, topic, handler, *args, **kwargs):
+        self.listeners[topic].append(handler)
+        for key, data in self.retained.items():
+            if self.matches(topic, key):
+                handler(SimpleNamespace(topic=key, payload=json.dumps(data) if isinstance(data, dict) else data,
+                                        retain=True))
+        return lambda: self.listeners[topic].remove(handler)
+
+    def connected(self, hass, handler):
+        return lambda: None
+
+    @staticmethod
+    def matches(pattern, topic):
+        return fnmatchcase(topic, pattern.replace("+", "*").replace("#", "*"))
+
+    def send(self, topic, data):
+        payload = json.dumps(data) if isinstance(data, dict) else data
+        for pattern, listeners in list(self.listeners.items()):
+            if self.matches(pattern, topic):
+                for handler in list(listeners):
+                    handler(SimpleNamespace(topic=topic, payload=payload, retain=False))
+
+    def scope(self, prefix, scope):
+        return {
+            "day": "2026-12-10", "revision": self.revision[prefix, scope], "remaining_seconds": 900,
+            "combined_remaining_seconds": 900, "weekly_limits": "-,-,-,-,-,-,-",
+            "total_used_seconds": 91, "total_bonus_minutes": 5, "schedule": "off", "travel_until": "off",
+            "block_reasons": [], "native_voice_warnings": False,
+        }
+
+    def live(self, prefix):
+        self.send(prefix + "/availability", "online")
+        self.send(prefix + "/media/device/state", self.scope(prefix, "device"))
+        self.send(prefix + "/media/screen/state", self.scope(prefix, "screen"))
+        self.send(prefix + "/media/app/de.ph1b.audiobook/state", dict(self.scope(prefix, "app"),
+                  package="de.ph1b.audiobook", app="Voice", installed=True))
+        self.send(prefix + "/media/player/state", {"playback": "playing", "allow_control": True,
+                  "supported_actions": 7, "play_allowed": True, "title": "Hörprobe"})
+        self.send(prefix + "/state", {"reported_at_ms": int(time() * 1000), "battery": {"level": 55},
+                  "audio": {"volume": 42}, "device": {"version": "2.0.0-hoerwelt.13-h1"}})
+
+    async def publish(self, hass, topic, payload, qos, retain):
+        assert not retain
+        self.messages.append((topic, payload))
+        if topic.endswith("/set/policy"):
+            req = json.loads(payload)
+            prefix = topic.removesuffix("/set/policy")
+            key = prefix, req["scope"]
+            assert req["v"] == 1 and req["revision"] == self.revision[key]
+            self.revision[key] += 1
+            self.send(prefix + "/policy_result", {"protocol": "h1", "request_id": req["request_id"],
+                      "confirmed": True, "revision": self.revision[key],
+                      "applied": self.scope(prefix, req["scope"])})
+
+
+async def ready(_hass):
+    return True
+
+
+async def rejects(async_call):
+    try:
+        await async_call
+    except Unauthorized:
+        return
+    raise AssertionError("A non-administrator changed a Hörwelt control")
+
+
+async def test(config):
+    hass = HomeAssistant(str(config))
+    await bootstrap.async_from_config_dict({"homeassistant": {}, "lovelace": {}}, hass)
+    assert await async_setup_component(hass, "mqtt", {})
+    await hass.async_start()
+    broker = Broker()
+    try:
+        parent = await hass.auth.async_create_user("Parents", group_ids=["system-admin"])
+        child = await hass.auth.async_create_user("Children", group_ids=["system-users"])
+        admin = Context(user_id=parent.id)
+        restricted = Context(user_id=child.id)
+        registry = dr.async_get(hass)
+        mqtt_entry = config_entries.ConfigEntry(
+            domain="mqtt", title="Fixture Broker", data={}, source="user", version=1, minor_version=1,
+            options={}, unique_id="fixture", discovery_keys={}, subentries_data=(),
+        )
+        from unittest.mock import AsyncMock
+        with patch.object(hass.config_entries, "async_setup", new=AsyncMock(return_value=True)):
+            await hass.config_entries.async_add(mqtt_entry)
+        for number, prefix in enumerate((A, B), 1):
+            ident = prefix.split("hoerwelt-", 1)[1]
+            registry.async_get_or_create(config_entry_id=mqtt_entry.entry_id,
+                                         identifiers={("mqtt", "freekiosk_" + ident)}, name=f"Hörwelt {number}")
+            broker.retained[f"homeassistant/sensor/device{number}/config"] = {
+                "state_topic": prefix + "/media/device/state",
+                "device": {"identifiers": ["freekiosk_" + ident], "name": f"Hörwelt {number}"},
+            }
+            broker.retained[prefix + "/availability"] = "online"
+
+        # Real HA config flow, entities, service registry, authorization and storage.
+        with patch.object(mqtt, "async_subscribe", broker.subscribed), \
+             patch.object(mqtt, "async_subscribe_connection_status", broker.connected), \
+             patch.object(mqtt, "async_wait_for_mqtt_client", ready), \
+             patch.object(mqtt, "async_publish", broker.publish):
+            for prefix in (A, B):
+                flow = await hass.config_entries.flow.async_init("hoerwelt", context={"source": "user"})
+                assert flow["step_id"] == "user", flow
+                assert prefix in str(flow["data_schema"].schema)
+                created = await hass.config_entries.flow.async_configure(flow["flow_id"], {"device": prefix})
+                assert created["type"] == "create_entry", created
+                broker.live(prefix)
+                await hass.async_block_till_done()
+
+            devices = list(hass.data["hoerwelt_h11"].values())
+            first, second = devices
+            assert len(devices) == 2 and "de.ph1b.audiobook" in first.apps
+
+            async def call(service, data, context=admin, response=False):
+                return await hass.services.async_call("hoerwelt", service, data, blocking=True,
+                                                       context=context, return_response=response)
+
+            dashboard = await call("dashboard", {}, response=True)
+            assert len(dashboard["views"]) == VIEW_COUNT
+            assert first.player.entity_id in str(dashboard)
+            assert second.player.entity_id in str(dashboard)
+            await rejects(call("dashboard", {}, context=restricted, response=True))
+
+            change = {"device": first.entry.entry_id, "operation": "bonus_add"}
+            await rejects(call("manage", change, restricted))
+            await rejects(call("manage", change, Context()))
+            assert not broker.messages
+
+            draft = first.entities["bonus"].entity_id
+            await rejects(hass.services.async_call("number", "set_value", {"entity_id": draft, "value": 40},
+                                                   blocking=True, context=restricted))
+            await hass.services.async_call("number", "set_value", {"entity_id": draft, "value": 15},
+                                           blocking=True, context=admin)
+            await call("manage", dict(change, targets=[first.entry.entry_id, second.entry.entry_id]))
+            targets = {topic for topic, data in broker.messages if json.loads(data)["value"] == "15"}
+            assert targets == {A + "/set/policy", B + "/set/policy"}
+
+            flow = await hass.config_entries.options.async_init(first.entry.entry_id)
+            assert flow["step_id"] == "init"
+            old_id = first.player.entity_id
+            await hass.config_entries.options.async_configure(flow["flow_id"], {"announcement_key": "aa" * 32})
+            await hass.async_block_till_done()
+            first = hass.data["hoerwelt_h11"][first.entry.entry_id]
+            broker.live(A)
+            await hass.async_block_till_done()
+            assert first.player.entity_id == old_id
+            pairing = {"entity_id": [first.player.entity_id], "text": "Test"}
+            await rejects(call("announce", pairing, restricted))
+            await call("announce", pairing)
+            signed = json.loads(broker.messages[-1][1])
+            assert broker.messages[-1][0] == A + "/set/announcement/speak"
+            assert signed["text"] == "Test" and ("sig" in signed or "signature" in signed), signed
+
+            # Reload and removal merely unsubscribe; no Android time change is sent.
+            count = len(broker.messages)
+            await hass.config_entries.async_reload(second.entry.entry_id)
+            await hass.config_entries.async_remove(second.entry.entry_id)
+            assert len(hass.data["hoerwelt_h11"]) == 1
+            assert len(broker.messages) == count
+    finally:
+        await hass.async_stop(force=True)
+
+
+with tempfile.TemporaryDirectory() as temporary:
+    directory = Path(temporary)
+    shutil.copytree(Path("/project/custom_components"), directory / "custom_components")
+    sys.path.insert(0, str(directory))
+    asyncio.run(test(directory))
+print("PASS: H1.1 config flow, two MQTT devices, nine views, permission checks, policy ACK, announcements, reload and removal")

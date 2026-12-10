@@ -1,7 +1,7 @@
 {
   "domain": "hoerwelt",
-  "name": "Hörwelt MQTT media player",
-  "version": "0.1.0",
+  "name": "Hörwelt Elternzentrale",
+  "version": "0.3.0",
   "config_flow": true,
   "dependencies": [
     "mqtt"

@@ -2,18 +2,40 @@
   "config": {
     "step": {
       "user": {
-        "title": "Hörwelt-Mediaplayer",
+        "title": "Hörwelt-Gerät auswählen",
+        "description": "Wähle ein erkanntes MQTT-Gerät oder gib dessen Präfix ein.",
         "data": {
-          "name": "Anzeigename",
-          "prefix": "MQTT-Gerätepräfix (aus der Hörwelt-Diagnose)"
+          "device": "Gerät"
+        }
+      },
+      "manual": {
+        "title": "MQTT manuell einrichten",
+        "data": {
+          "name": "Gerätename",
+          "prefix": "MQTT-Gerätepräfix"
         }
       }
     },
     "error": {
-      "invalid_prefix": "Bitte das vollständige MQTT-Präfix eines Hörwelt-Geräts angeben."
+      "invalid_prefix": "Gib ein gültiges Hörwelt-MQTT-Präfix ein."
     },
     "abort": {
       "already_configured": "Dieses Hörwelt-Gerät ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Durchsagen koppeln",
+        "description": "Schlüssel aus dem PIN-geschützten Elternmodus eingeben. Leer lassen, um die gespeicherte Kopplung zu behalten. Der gespeicherte Schlüssel wird hier nie angezeigt.",
+        "data": {
+          "announcement_key": "Neuer Durchsageschlüssel",
+          "clear_key": "Gespeicherten Schlüssel entfernen"
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "Gib die 64 Hexadezimalzeichen vom Gerät ein."
     }
   }
 }

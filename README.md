@@ -1,27 +1,38 @@
-# Hörwelt für Home Assistant
+# Hörwelt Elternzentrale für Home Assistant
 
-Version **0.1.0** · Teststand für Hörwelt Android B2 (Code 59). Der Adapter nutzt die vorhandene MQTT-Integration und stellt pro Hörwelt-Gerät einen Mediaplayer bereit. Kein zusätzlicher Server und keine weitere Android-App.
+Für Home Assistant Core ab 2026.11 und Hörwelt Android **Code 66**. Die beiden Geräte müssen bereits per MQTT in Home Assistant sichtbar sein. Die Android-App setzt Zeitregeln auch ohne Home Assistant durch.
 
-## Installation über Marketplace / HACS
+![Einrichtung in vier Schritten](docs/einrichtung.svg)
 
-1. Vor dem ersten Test ein Backup erstellen; eine isolierte HA-Testinstanz ist bevorzugt.
-2. Unter Einstellungen → Marketplace ein benutzerdefiniertes Repository bzw. „Über Link hinzufügen“ auswählen. Bei älteren HA-Versionen: HACS → Custom repositories.
-3. `https://github.com/4meinereiner/hoerwelt-ha` eintragen; Typ **Integration**, falls abgefragt.
-4. Integration herunterladen/installieren und Home Assistant neu starten.
-5. Unter Einstellungen → Geräte & Dienste → Integration hinzufügen nach **Hörwelt MQTT media player** suchen.
-6. Anzeigename und vollständiges MQTT-Präfix des Samsung eingeben. Beispiel: `freekiosk/hoerwelt-0123456789abcdef_hw03` (Beispiel-ID ersetzen). Für das zweite Gerät separat wiederholen.
+## Installieren und einrichten
 
-Falls bereits manuell installiert, keine zweite Kopie des Ordners anlegen. Vor Übernahme durch Marketplace den vorhandenen Installationsstand sichern. Keine Änderungen an der MQTT-Konfiguration oder Löschung bestehender Geräte erforderlich.
+1. **HACS → ⋮ → Benutzerdefinierte Repositories.** Füge https://github.com/4meinereiner/hoerwelt-ha als **Integration** hinzu. Lade **Hörwelt Elternzentrale** herunter und starte Home Assistant neu. Ist der Hörwelt-Mediaplayer aus diesem Repository schon installiert, öffne ihn einfach in HACS und aktualisiere ihn.
+2. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Hörwelt.** Wähle das erste erkannte Gerät. Wiederhole die Auswahl für das zweite Gerät. Geräte mit einem bestehenden Hörwelt-Mediaplayer sind bereits eingerichtet. Falls nichts erkannt wird, die Hörwelt-Geräte mit WLAN verbinden. Nur bei abweichendem MQTT-Discovery-Präfix oder fehlenden Discovery-Daten muss im Dialog das Gerätepräfix aus der Hörwelt-Diagnose eingegeben werden.
+3. **Einstellungen → Dashboards → Dashboard hinzufügen.** Wähle ein leeres Dashboard, Titel **Hörwelt**, aktiviere **Nur für Administratoren**. Öffne das Dashboard im Bearbeitungsmodus und wähle **⋮ → Rohkonfigurationseditor**.
+4. Öffne in einem zweiten Tab **Entwicklerwerkzeuge → Aktionen**. Führe **Hörwelt: Elternzentrale exportieren** aus. Kopiere die Antwort ab **title:** bis zum Ende in den Rohkonfigurationseditor und speichere. Nach später neu freigegebenen Apps lassen sich die Ansichten erneut exportieren. Dazu die bestehende Konfiguration vorher sichern, um eigene Anpassungen bei Bedarf zu übernehmen.
 
-## Funktionen und Grenzen
+**Durchsagen**: Öffne in Geräte & Dienste den jeweiligen Hörwelt-Eintrag, dann **Konfigurieren**. Gib dort den Durchsageschlüssel aus dem PIN-geschützten Elternmodus des zugehörigen Geräts ein. Wiederhole es am zweiten Gerät. Ein früher in Home Assistant hinterlegter Phase-E-Schlüssel bleibt als Rückfall nutzbar. Speichere den Schlüssel nur bei dem Gerät, für das er erzeugt wurde.
 
-Play/Pause/Stop, Titel, Status, Dauer, Position, Lautstärke sowie weitere Transportaktionen abhängig von der MediaSession. Die vorhandenen MQTT-Discovery-Tasten öffnen die Medien-Apps separat. Startfreigaben und Hörzeitregeln werden auf dem Android-Gerät geprüft. Keine retained Befehle. Gerätebezogene Broker-ACL sind Voraussetzung für Isolation. Der Adapter soll dem bestehenden MQTT-Gerät zugeordnet werden; diese Zuordnung und der Betrieb mit echten Samsung-Geräten sind noch praktisch zu prüfen.
+## Im Betrieb
 
-## Entwicklung und Aktualisierung
+- Die neun Ansichten verwenden native Karten. App-Bestand und Diagnose werden laufend eingelesen. Mediensteuerung zeigt die vom Android-Mediaplayer bestätigten Funktionen.
+- Formularwerte bleiben Entwürfe. **Übernehmen** sendet einen revisionsgeprüften Auftrag. Die Ansicht zeigt die Gerätebestätigung. Bei fehlender Bestätigung den Iststand prüfen, bevor du den Auftrag wiederholst.
+- Unter Wochenplanung lassen sich Tageswerte und mehrere Fenster bearbeiten, ein Tag kopieren und der Plan eines anderen Geräts laden. Die Gerätezeit bleibt maßgeblich.
+- Unter Sprache lassen sich freie Texte, Schnelltexte, automatisierte Warnungen und Stopp auslösen. Native Hörzeitwarnungen haben Vorrang. Die Durchsagen verwenden ausschließlich den signierten Phase-E-Pfad. Neue Assist-Freigaben werden bei der Einrichtung nicht angelegt. Wer die bisherigen optionalen Assist-Sätze installiert hatte, kann seine Vorlagen mit den neuen lokalen Sensor-IDs verknüpfen. Gemeinsames Assist erhält keinen Zugriff auf die Elternaktionen.
+- Die Statistik nutzt die HA-Langzeitstatistik. Wenn ein Gerät über einen Tageswechsel offline war, kann vergangener Verbrauch der falschen HA-Periode zugerechnet werden. Maßgeblich für Tagesgrenzen bleibt der native Istwert.
 
-Verbindliche Entwicklungsquelle: [4meinereiner/freekiosk, Branch hoerwelt-instandsetzung](https://github.com/4meinereiner/freekiosk/tree/hoerwelt-instandsetzung/home_assistant). Übernommen aus Commit [`c15805f`](https://github.com/4meinereiner/freekiosk/commit/c15805f793a71bd4198d97e38e8a8e6644b5ad7f). Der Python-Code und die Übersetzungen sind unverändert; Manifest-Dokumentation, Issue-Tracker und Codeowner wurden für dieses Repository angepasst. Lizenz aus dem Hauptprojekt (MIT, Copyright Rushb).
+## Update und Wechsel von der alten H1-Installation
 
-Dieses Repository ist der Installationskanal. Bis zur ersten regulären GitHub-Release installiert Marketplace den Stand von `main`. Aktualisierungen bewusst aus einem geprüften, festgelegten Quellcommit übernehmen; Version im Manifest erhöhen, Tests wiederholen und erst dann veröffentlichen. Keine automatische Übernahme ungeprüfter Android-Entwicklungsstände. Automatischer Repository-Sync ist noch nicht eingerichtet.
+HACS aktualisiert die Integration. Bestehende Hörwelt-Konfigurationseinträge, Mediaplayer-IDs und MQTT-Gerätezuordnungen bleiben bestehen. Die Dashboardansicht liegt im HA-Dashboard-Speicher. Automatische Updates überschreiben sie nicht. Eigene Schnelltexte und Entwürfe werden pro Geräte-ID gespeichert.
 
-Tests ohne echte HA-Instanz: `python -m unittest discover -s tests`. Die übernommenen Fixtures wurden im Android-Projekt erfolgreich ausgeführt; der erste reale Marketplace-/HA-Test mit virtuellen MQTT-Daten ist bestanden. [Praktisches Testprotokoll](TESTPROTOKOLL.md).
+Wenn die frühere manuelle H1-Installation mit dem Paketgenerator eingesetzt wurde, deaktiviere nach Sicherung deren Verwaltungsdashboard, Skripte und Automaten. Sonst bleiben die alten MQTT-Schreibwege zusätzlich verfügbar. Alte Verlaufsdaten werden nicht gelöscht. Wechselnde manuelle Sensor-IDs werden nicht automatisch dem Langzeitverlauf der H1.1-Sensoren zugeordnet. Schnelldurchsagen werden beim ersten Einrichten aus den alten Helfern übernommen, sofern diese zu dem Zeitpunkt verfügbar sind.
 
+## Zugriffsschutz
+
+Regelaktionen, die H1.1-Formulare, der Dashboardexport und die Durchsagedienste erfordern serverseitig einen angemeldeten HA-Administrator. Dazu zählen auch Aufrufe über API und Assist. Alte eigene Automationen ohne Benutzerkontext, die den Phase-E-Dienst direkt ansprechen, benötigen eine Umstellung auf die eingebauten automatischen Ansagen. Die Broker-ACL muss weiterhin gerätegetrennt sein. Teams-Freigaben bleiben ausschließlich im lokalen Elternmodus; H1.1 hat dafür weder MQTT-Auftrag noch Schaltfläche.
+
+## Testumfang und Grenzen
+
+Die CI nutzt offizielle Core-Container für 2026.11 und 2026.12. Geprüft werden der echte HA-Konfigurationsdialog und die Entitäts- und Dienstverwaltung mit einem isolierten MQTT-Testdoppel. HACS-Dialoge, ein produktiver HA-OS-Host sowie die tatsächliche Kommunikation mit den beiden Samsung-Geräten gehören zur praktischen Abnahme.
+
+Das Android-Hauptrepository bleibt [4meinereiner/freekiosk](https://github.com/4meinereiner/freekiosk/tree/hoerwelt-instandsetzung). H1.1 0.3.0 setzt Android H1 Code 66 voraus.

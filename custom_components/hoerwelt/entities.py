@@ -1,0 +1,198 @@
+"""HA-managed controls and snapshots, with stable IDs per Hörwelt."""
+
+from hashlib import sha256
+
+from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.components.select import SelectEntity
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.components.switch import SwitchEntity
+from homeassistant.components.text import TextEntity
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity import Entity
+
+from .runtime import DOMAIN, NOTICES, require_parent
+
+NUMBERS = {
+    "limit": ("Tageslimit (0 = unbegrenzt)", 0, 1440, 60), "bonus": ("Zusatzzeit (Min.)", 1, 1440, 10),
+    "level": ("Helligkeit oder Lautstärke (%)", 0, 100, 55),
+    "announce_volume": ("Durchsagelautstärke (%)", 0, 100, 60),
+    "source_day": ("Quelltag (1 = Mo)", 1, 7, 1), "target_day": ("Zieltag (1 = Mo)", 1, 7, 2),
+    "warn": ("Vorwarnung (Min.)", 1, 60, 3),
+}
+TEXTS = {
+    "week": ("Tageslimits Mo–So", 70, "-,-,-,-,-,-,-"), "windows": ("Wochenfenster", 255, "off"),
+    "travel": ("Reiseausnahme bis", 10, "off"), "message": ("Durchsagetext", 200, ""),
+    **{f"quick_{i}": (f"Schnelltext {i}", 200, "") for i in range(1, 7)},
+    **{"message_" + key: (label + " · Text", 200, "") for key, (label, _, _) in NOTICES.items()},
+}
+SWITCHES = {
+    "blocked": "Manuelle Sperre (Entwurf)", "enabled": "Tageslimits aktiv (Entwurf)",
+    "beep": "Signalton vor Durchsage",
+    **{"notify_" + key: label for key, (label, _, _) in NOTICES.items()},
+}
+GROUPS = {"device": "Hörzeit", "screen": "Bildschirmzeit",
+          "diag": "Gerätewerte", "teams": "Teams", "result": "Regelauftrag"}
+STAT_FIELDS = {"total_used_seconds": ("Nutzung gesamt", "s"), "total_bonus_minutes": ("Zusatzzeit gesamt", "min")}
+
+
+class H1Entity(Entity):
+    _attr_should_poll = False
+    _attr_has_entity_name = True
+
+    def __init__(self, device, key, label):
+        self.device = device
+        self.key = key
+        self._attr_name = label
+        self._attr_unique_id = f"{device.ident}_h11_{key}"
+        self._attr_device_info = DeviceInfo(identifiers={("mqtt", "freekiosk_" + device.ident)}, default_name=device.entry.title)
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.device.entities[self.key] = self
+        self.device.listeners.add(self.async_write_ha_state)
+        self.async_on_remove(self._remove)
+
+    def _remove(self):
+        self.device.listeners.discard(self.async_write_ha_state)
+        self.device.entities.pop(self.key, None)
+
+
+class ParentControl(H1Entity):
+    _parent_context = None
+
+    def async_set_context(self, context):
+        super().async_set_context(context)
+        self._parent_context = context
+
+    async def put(self, value):
+        context = self._parent_context
+        self._parent_context = None
+        await require_parent(self.hass, context)
+        self.device.set_draft(self.key, value)
+
+
+class ControlText(ParentControl, TextEntity):
+    def __init__(self, device, key, label, maximum, default):
+        super().__init__(device, key, label)
+        self._attr_native_max = maximum
+        self.default = default
+
+    @property
+    def native_value(self):
+        return self.device.drafts.get(self.key, self.default)
+
+    async def async_set_value(self, value):
+        await self.put(value)
+
+
+class ControlNumber(ParentControl, NumberEntity):
+    _attr_mode = NumberMode.BOX
+    _attr_native_step = 1
+
+    def __init__(self, device, key, label, minimum, maximum, default):
+        super().__init__(device, key, label)
+        self._attr_native_min_value = minimum
+        self._attr_native_max_value = maximum
+        self.default = default
+
+    @property
+    def native_value(self):
+        return self.device.drafts.get(self.key, self.default)
+
+    async def async_set_native_value(self, value):
+        await self.put(int(value))
+
+
+class ControlSwitch(ParentControl, SwitchEntity):
+    @property
+    def is_on(self):
+        return self.device.drafts.get(self.key, self.key == "enabled")
+
+    async def async_turn_on(self, **kwargs):
+        await self.put(True)
+
+    async def async_turn_off(self, **kwargs):
+        await self.put(False)
+
+
+class ControlSelect(ParentControl, SelectEntity):
+    @property
+    def options(self):
+        if self.key == "scope":
+            return ["device", "screen", *sorted(self.device.apps)]
+        return ["hearing", "screen", "exempt"]
+
+    @property
+    def current_option(self):
+        value = self.device.drafts.get(self.key)
+        return value if value in self.options else self.options[0]
+
+    async def async_select_option(self, option):
+        await self.put(option)
+
+
+def scope_key(scope):
+    if scope in GROUPS:
+        return scope
+    return "app_" + sha256(scope.encode()).hexdigest()[:20]
+
+
+class Snapshot(H1Entity, SensorEntity):
+    def __init__(self, device, scope, label, field=None):
+        key = scope_key(scope) + ("_" + field if field else "")
+        super().__init__(device, key, label)
+        self.scope = scope
+        self.field = field
+        if field in STAT_FIELDS:
+            self._attr_state_class = SensorStateClass.TOTAL_INCREASING
+            self._attr_native_unit_of_measurement = STAT_FIELDS[field][1]
+
+    @property
+    def available(self):
+        return self.scope == "online" or bool(self.device.get(self.scope))
+
+    @property
+    def native_value(self):
+        data = self.device.get(self.scope)
+        if self.field:
+            return data.get(self.field)
+        if self.scope == "online":
+            return "online" if self.device.online else "offline"
+        if self.scope == "diag":
+            return data.get("version")
+        if self.scope == "teams":
+            return "Installiert" if data.get("installed") else "Nicht installiert"
+        if self.scope == "result":
+            return "Bestätigt" if data.get("confirmed") else "Abgelehnt"
+        reasons = data.get("combined_block_reasons", data.get("block_reasons"))
+        if reasons:
+            return "Gesperrt"
+        key = "combined_remaining_seconds" if self.scope not in GROUPS else "remaining_seconds"
+        value = data.get(key)
+        return f"{value} s" if type(value) is int else "Unbegrenzt" if key in data else None
+
+    @property
+    def extra_state_attributes(self):
+        if self.scope == "online":
+            return {"apps": dict(self.device.apps), "announcement_pairing": bool(
+                self.device.entry.options.get("announcement_key") or
+                self.hass.data.get(DOMAIN + "_announcement_keys", {}).get(self.device.prefix))}
+        if self.field:
+            return None
+        data = self.device.get(self.scope)
+        allow = {
+            "app", "category", "combined_remaining_seconds", "combined_block_reasons", "remaining_seconds",
+            "block_reasons", "used_seconds", "grant_seconds", "bonus_minutes", "weekly_limits", "schedule",
+            "travel_until", "limit_minutes", "active_base_minutes", "limits_enabled", "blocked", "installed",
+            "day", "revision", "device_owner", "kiosk_locked", "accessibility", "permission", "foreground_reliable",
+            "snapshot_ms", "percent", "charging", "screen", "brightness", "volume", "wifi", "version",
+            "prepared", "supervised", "screen_exempt", "microphone", "camera", "notifications", "confirmed", "error", "action",
+        }
+        return {key: value for key, value in data.items() if key in allow}
+
+
+def scope_sensors(device, scope, name):
+    return [Snapshot(device, scope, name)] + [
+        Snapshot(device, scope, f"{name} · {stat}", field)
+        for field, (stat, _) in STAT_FIELDS.items()
+    ]

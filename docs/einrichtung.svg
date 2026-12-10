@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="360" viewBox="0 0 1000 360">
+  <title>Hörwelt Einrichtung in vier Schritten</title>
+  <rect width="1000" height="360" rx="28" fill="#111f2a"/>
+  <g font-family="system-ui,sans-serif">
+    <text x="36" y="58" fill="#f3f8fc" font-size="31" font-weight="700">Hörwelt in Home Assistant einrichten</text>
+    <g fill="#203647">
+      <rect x="36" y="88" width="452" height="106" rx="17"/><rect x="510" y="88" width="454" height="106" rx="17"/>
+      <rect x="36" y="210" width="452" height="106" rx="17"/><rect x="510" y="210" width="454" height="106" rx="17"/>
+    </g>
+    <g fill="#7ce7cc" font-size="21" font-weight="700">
+      <text x="60" y="127">1 · HACS</text><text x="534" y="127">2 · Geräte &amp; Dienste</text>
+      <text x="60" y="249">3 · Dashboards</text><text x="534" y="249">4 · Entwicklerwerkzeuge</text>
+    </g>
+    <g fill="#e1ecf3" font-size="17">
+      <text x="60" y="158">Hörwelt herunterladen und HA neu starten</text>
+      <text x="534" y="158">Hörwelt 1 und Hörwelt 2 auswählen</text>
+      <text x="60" y="280">Ein leeres Admin-Dashboard anlegen</text>
+      <text x="534" y="280">Export ausführen, Antwort im Dashboard einfügen</text>
+    </g>
+  </g>
+</svg>

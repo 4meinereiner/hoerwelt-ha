@@ -2,18 +2,40 @@
   "config": {
     "step": {
       "user": {
-        "title": "Hörwelt-Mediaplayer",
+        "title": "Choose a Hörwelt device",
+        "description": "Select an existing MQTT device or enter its prefix.",
         "data": {
-          "name": "Anzeigename",
-          "prefix": "MQTT-Gerätepräfix (aus der Hörwelt-Diagnose)"
+          "device": "Device"
+        }
+      },
+      "manual": {
+        "title": "Manual MQTT setup",
+        "data": {
+          "name": "Name",
+          "prefix": "Device MQTT prefix"
         }
       }
     },
     "error": {
-      "invalid_prefix": "Bitte das vollständige MQTT-Präfix eines Hörwelt-Geräts angeben."
+      "invalid_prefix": "Enter a valid Hörwelt MQTT device prefix."
     },
     "abort": {
-      "already_configured": "Dieses Hörwelt-Gerät ist bereits eingerichtet."
+      "already_configured": "This Hörwelt is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Announcement pairing",
+        "description": "Enter the key shown in the PIN-protected parent mode. Leave blank to keep it. The saved key is never displayed here.",
+        "data": {
+          "announcement_key": "New announcement key",
+          "clear_key": "Remove stored key"
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "Enter the 64 hexadecimal characters shown on the device."
     }
   }
 }

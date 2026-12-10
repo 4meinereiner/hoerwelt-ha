@@ -1,4 +1,5 @@
 {
-  "name": "Hörwelt MQTT media player",
-  "render_readme": true
+  "name": "Hörwelt Elternzentrale",
+  "render_readme": true,
+  "homeassistant": "2026.11.0"
 }
