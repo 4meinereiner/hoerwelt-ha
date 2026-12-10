@@ -50,6 +50,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     entry.runtime_data.stop()
+    await entry.runtime_data.flush()
     hass.data[DOMAIN + "_h11"].pop(entry.entry_id, None)
     return True
 

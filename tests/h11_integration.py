@@ -111,6 +111,7 @@ async def test(config):
         child = await hass.auth.async_create_user("Children", group_ids=["system-users"])
         admin = Context(user_id=parent.id)
         restricted = Context(user_id=child.id)
+        hass.states.async_set("input_text.h1_quick_1", "Ein vertrauter Familien-Schnelltext.")
         registry = dr.async_get(hass)
         mqtt_entry = config_entries.ConfigEntry(
             domain="mqtt", title="Fixture Broker", data={}, source="user", version=1, minor_version=1,
@@ -146,6 +147,8 @@ async def test(config):
             devices = list(hass.data["hoerwelt_h11"].values())
             first, second = devices
             assert len(devices) == 2 and "de.ph1b.audiobook" in first.apps
+            assert first.drafts["quick_1"] == "Ein vertrauter Familien-Schnelltext."
+            hass.states.async_remove("input_text.h1_quick_1")
 
             async def call(service, data, context=admin, response=False):
                 return await hass.services.async_call("hoerwelt", service, data, blocking=True,
@@ -180,6 +183,8 @@ async def test(config):
             broker.live(A)
             await hass.async_block_till_done()
             assert first.player.entity_id == old_id
+            assert first.drafts["bonus"] == 15
+            assert first.drafts["quick_1"] == "Ein vertrauter Familien-Schnelltext."
             pairing = {"entity_id": [first.player.entity_id], "text": "Test"}
             await rejects(call("announce", pairing, restricted))
             await call("announce", pairing)

@@ -81,11 +81,17 @@ class Device:
         self.drafts = saved.get("drafts", {})
         self.last_notice = saved.get("notices", {})
         # Keep legacy quick texts as defaults when migrating a package installation.
+        changed = False
         for index, default in enumerate(QUICK, 1):
             old = self.hass.states.get(f"input_text.h1_quick_{index}")
             if old and old.state not in ("", "unknown", "unavailable"):
                 default = old.state[:200]
-            self.drafts.setdefault(f"quick_{index}", default)
+            key = f"quick_{index}"
+            if key not in self.drafts:
+                self.drafts[key] = default
+                changed = True
+        if changed:
+            await self.flush()
         for suffix, handler in (
             ("availability", self.availability), ("state", self.diagnostics),
             ("media/device/state", self.hearing), ("media/screen/state", self.screen),
@@ -104,8 +110,14 @@ class Device:
             if not request.done():
                 request.cancel()
 
+    def store_data(self):
+        return {"drafts": dict(self.drafts), "notices": dict(self.last_notice)}
+
     def save(self):
-        self.store.async_delay_save(lambda: {"drafts": self.drafts, "notices": self.last_notice}, 1)
+        self.store.async_delay_save(self.store_data, 1)
+
+    async def flush(self):
+        await self.store.async_save(self.store_data())
 
     def set_draft(self, key, value):
         self.drafts[key] = value

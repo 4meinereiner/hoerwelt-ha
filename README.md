@@ -29,10 +29,10 @@ Wenn die frühere manuelle H1-Installation mit dem Paketgenerator eingesetzt wur
 
 ## Zugriffsschutz
 
-Regelaktionen, die H1.1-Formulare, der Dashboardexport und die Durchsagedienste erfordern serverseitig einen angemeldeten HA-Administrator. Dazu zählen auch Aufrufe über API und Assist. Alte eigene Automationen ohne Benutzerkontext, die den Phase-E-Dienst direkt ansprechen, benötigen eine Umstellung auf die eingebauten automatischen Ansagen. Die Broker-ACL muss weiterhin gerätegetrennt sein. Teams-Freigaben bleiben ausschließlich im lokalen Elternmodus; H1.1 hat dafür weder MQTT-Auftrag noch Schaltfläche.
+Regelaktionen, die H1.1-Formulare, der Dashboardexport und die Durchsagedienste erfordern serverseitig einen angemeldeten HA-Administrator. Dazu zählen auch Aufrufe über API und Assist. Alte eigene Automationen ohne Benutzerkontext, die den Phase-E-Dienst direkt ansprechen, benötigen eine Umstellung auf die eingebauten automatischen Ansagen. Die Broker-ACL muss weiterhin gerätegetrennt sein. Bereits vorhandene MQTT-Schalter und -Zahlen gehören zur MQTT-Integration. Ihre Schreibrechte werden von Home Assistant separat vergeben. Für gemeinsam genutzte Konten diese Alt-Entitäten auf Steuerrechte prüfen. Teams-Freigaben bleiben ausschließlich im lokalen Elternmodus; H1.1 hat dafür weder MQTT-Auftrag noch Schaltfläche.
 
 ## Testumfang und Grenzen
 
 Die CI nutzt offizielle Core-Container für 2026.11 und 2026.12. Geprüft werden der echte HA-Konfigurationsdialog und die Entitäts- und Dienstverwaltung mit einem isolierten MQTT-Testdoppel. Marketplace-Dialoge, ein produktiver HA-OS-Host sowie die tatsächliche Kommunikation mit den beiden Samsung-Geräten gehören zur praktischen Abnahme.
 
-Das Android-Hauptrepository bleibt [4meinereiner/freekiosk](https://github.com/4meinereiner/freekiosk/tree/hoerwelt-instandsetzung). H1.1 0.3.0 setzt Android H1 Code 66 voraus.
+Das Android-Hauptrepository bleibt [4meinereiner/freekiosk](https://github.com/4meinereiner/freekiosk/tree/hoerwelt-instandsetzung). H1.1 0.3.1 setzt Android H1 Code 66 voraus.
