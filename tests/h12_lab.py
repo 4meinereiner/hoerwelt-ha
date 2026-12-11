@@ -6,6 +6,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from unittest.mock import patch
 import queue
 import resource
 import sqlite3
@@ -21,7 +22,7 @@ from paho.mqtt import client as paho
 
 from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components import conversation, mqtt
-from homeassistant.components.homeassistant.exposed_entities import async_should_expose
+from homeassistant.components.homeassistant.exposed_entities import async_expose_entity, async_should_expose
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import entity_registry as er
@@ -101,6 +102,133 @@ def discovery(client, prefix, component, name, **details):
         "device": {"identifiers": [f"freekiosk_{ident}"], "name": ident},
         "availability_topic": prefix + "/availability", **details,
     }, retain=True)
+
+
+def publish_migration_discovery(first, second):
+    a_id = A.split("hoerwelt-", 1)[1]
+    b_id = B.split("hoerwelt-", 1)[1]
+    root_a, root_b = f"freekiosk_{a_id}", f"freekiosk_{b_id}"
+    uid = f"{root_a}_bonus"
+    app_root = f"hoerwelt_{a_id}_de.ph1b.audiobook"
+    for client, prefix, root in ((first, A, root_a), (second, B, root_b)):
+        discovery(client, prefix, "number", "migration_bonus", unique_id=f"{root}_bonus",
+                  command_topic=prefix + "/set/device/bonus_minutes", min=0, max=1440,
+                  state_topic=prefix + "/media/device/state",
+                  value_template="{{ value_json.remaining_seconds }}")
+    discovery(first, A, "select", "migration_app", unique_id=f"{app_root}_time_category",
+              device={"identifiers": [app_root], "name": "Fixture app", "via_device": root_a},
+              command_topic=A + "/set/app/de.ph1b.audiobook/category",
+              options=["hearing", "screen", "exempt"])
+    return uid, f"{root_b}_bonus", f"{app_root}_time_category"
+
+
+async def migration_trial(hass, first, second, mqtt_entry, dev_a, dev_b, parent, child):
+    from custom_components.hoerwelt.migration import apply, inventory, journal
+
+    registry = er.async_get(hass)
+    assert not any(row.change for row in inventory(hass, dev_b.entry))
+    uid, uid_b, app_uid = publish_migration_discovery(first, second)
+    lookup = registry.async_get_entity_id
+    await until(lambda: lookup("number", "mqtt", uid) and lookup("number", "mqtt", uid_b)
+                and lookup("select", "mqtt", app_uid))
+    entity_a = lookup("number", "mqtt", uid)
+    entity_b = lookup("number", "mqtt", uid_b)
+    app = lookup("select", "mqtt", app_uid)
+    unrelated = registry.async_get_or_create("number", "mqtt", "another_free_kiosk_bonus",
+                                             config_entry=mqtt_entry)
+    unknown = lookup("button", "mqtt", "fixture_0123456789abcdef_hw03_disabled_legacy_control")
+    await until(lambda: hass.states.get(entity_a) and hass.states.get(app))
+    assert next(row for row in inventory(hass, dev_a.entry) if row.entity_id == app).change
+    async_expose_entity(hass, "conversation", entity_a, True)
+    first.publish(A + "/media/device/state", BRIEF)
+    await until(lambda: hass.states.get(entity_a).state == "900")
+    old_registry_id = registry.async_get(entity_a).id
+    baseline = hass.states.get(entity_a).state
+    plan = inventory(hass, dev_a.entry)
+    # Simulate interruption after the durable write-ahead record.
+    original_save = type(journal(hass, dev_a.entry.entry_id)).async_save
+
+    async def interrupted(self, payload):
+        await original_save(self, payload)
+        raise OSError("fixture interruption")
+
+    with patch.object(type(journal(hass, dev_a.entry.entry_id)), "async_save", new=interrupted):
+        try:
+            await apply(hass, dev_a.entry, plan)
+        except OSError:
+            pass
+        else:
+            raise AssertionError("Expected fixture interruption")
+    assert registry.async_get(entity_a).disabled_by is None
+    assert (await journal(hass, dev_a.entry.entry_id).async_load())["status"] == "in_progress"
+
+    base_url = "http://127.0.0.1:8123"
+    endpoint = base_url + "/api/config/config_entries/options/flow"
+    async with aiohttp.ClientSession() as session:
+        headers = []
+        for user in (parent, child):
+            refresh = await hass.auth.async_create_refresh_token(user, client_id=base_url + "/")
+            access = hass.auth.async_create_access_token(refresh)
+            headers.append({"Authorization": f"Bearer {access}"})
+
+        async def post(url, data, header):
+            async with session.post(url, json=data, headers=header) as response:
+                return response.status, await response.json() if response.status == 200 else None
+
+        request = {"handler": dev_a.entry.entry_id}
+        assert (await post(endpoint, request, {}))[0] == 401
+        assert (await post(endpoint, request, headers[1]))[0] == 403
+
+        async def preview():
+            code, menu = await post(endpoint, request, headers[0])
+            assert code == 200 and menu["type"] == "menu", (code, menu)
+            target = f"{endpoint}/{menu['flow_id']}"
+            code, form = await post(target, {"next_step_id": "preview"}, headers[0])
+            assert code == 200 and form["type"] == "form", (code, form)
+            return target, form
+
+        target, form = await preview()
+        assert entity_a in form["description_placeholders"]["report"]
+        assert app in form["description_placeholders"]["report"]
+        assert unknown in form["description_placeholders"]["report"]
+        assert entity_b not in form["description_placeholders"]["report"]
+        assert registry.async_get(entity_a).disabled_by is None
+        assert hass.states.get(entity_a).state == baseline
+        assert (await post(target, {"confirm": True}, headers[1]))[0] == 403
+        assert registry.async_get(entity_a).disabled_by is None
+        async_expose_entity(hass, "conversation", entity_a, False)
+        assert (await post(target, {"confirm": True}, headers[0]))[1]["reason"] == "stale"
+        assert registry.async_get(entity_a).disabled_by is None
+        async_expose_entity(hass, "conversation", entity_a, True)
+
+        target, _ = await preview()
+        assert (await post(target, {"confirm": False}, headers[0]))[1]["type"] == "form"
+        status, result = await post(target, {"confirm": True}, headers[0])
+        assert status == 200 and result["reason"] == "completed", (status, result)
+        assert registry.async_get(entity_a).disabled_by is er.RegistryEntryDisabler.USER
+        assert registry.async_get(entity_a).id == old_registry_id
+        assert not async_should_expose(hass, "conversation", entity_a)
+        assert not hass.states.get(entity_a) and not hass.states.get(app)
+        assert not registry.async_get(entity_b).disabled_by
+        assert not registry.async_get(unrelated.entity_id).disabled_by
+        assert not registry.async_get(unknown).disabled_by
+        assert first.messages.empty()
+        saved = await journal(hass, dev_a.entry.entry_id).async_load()
+        assert saved["status"] == "completed" and not saved["pending"]
+        assert saved["originals"][old_registry_id]["exposure"]["conversation"]
+        assert len(saved["originals"]) == 2
+
+        target, _ = await preview()
+        assert (await post(target, {"confirm": True}, headers[0]))[1]["reason"] == "unchanged"
+
+    publish_migration_discovery(first, second)
+    await asyncio.sleep(0.5)
+    assert not hass.states.get(entity_a) and not hass.states.get(app)
+    assert registry.async_get(entity_a).disabled_by is er.RegistryEntryDisabler.USER
+    assert registry.async_get(entity_b).disabled_by is None
+    assert first.messages.empty()
+    print("PASS H1.3: live admin UI, denied roles, preview and stale plan, interrupted journal, reversible registry identity,"
+          " two devices, Assist, foreign/unknown preserved, repeated retained Discovery and no device commands")
 
 
 async def check(hass, config, first, second, observer):
@@ -238,6 +366,8 @@ async def check(hass, config, first, second, observer):
     await until(lambda: bool(dev_b.get("device")))
     print("PASS lifecycle: three reloads, listener cleanup, broker last will on transport loss and fresh state after reconnect")
 
+    await migration_trial(hass, first, second, entry, dev_a, dev_b, parent, child)
+
     counts = Counter()
     db = config / "home-assistant_v2.db"
 
@@ -283,12 +413,30 @@ async def check(hass, config, first, second, observer):
     print("PASS lifecycle: remove, re-add and remove the second device with no live listeners")
 
 
+async def restart_and_verify(config):
+    hass = HomeAssistant(str(config))
+    loader.async_setup(hass)
+    assert await bootstrap.async_from_config_dict({"homeassistant": {}, "mqtt": {}}, hass) is hass
+    await hass.async_start()
+    try:
+        assert await mqtt.async_wait_for_mqtt_client(hass)
+        registry = er.async_get(hass)
+        uid = "freekiosk_0123456789abcdef_hw03_bonus"
+        entity_id = registry.async_get_entity_id("number", "mqtt", uid)
+        assert entity_id and registry.async_get(entity_id).disabled_by is er.RegistryEntryDisabler.USER
+        await asyncio.sleep(0.5)
+        assert hass.states.get(entity_id) is None
+        print("PASS H1.3: real HA restart reloads the disabled registry entry with retained Discovery")
+    finally:
+        await hass.async_stop(force=True)
+
+
 async def run(config, first, second, observer):
     hass = HomeAssistant(str(config))
     loader.async_setup(hass)
     assert await bootstrap.async_from_config_dict({
         "homeassistant": {}, "http": {"server_host": "127.0.0.1"},
-        "api": {}, "websocket_api": {}, "conversation": {}, "recorder": {"commit_interval": 1},
+        "api": {}, "config": {}, "websocket_api": {}, "conversation": {}, "recorder": {"commit_interval": 1},
         "automation": [{
             "id": "h12_unattended_fixture", "alias": "H12 unattended fixture",
             "triggers": [{"trigger": "event", "event_type": "h12_unattended_trial"}],
@@ -323,7 +471,11 @@ def main():
             (config / "configuration.yaml").write_text("{}\n")
             shutil.copytree(Path("/project/custom_components"), config / "custom_components")
             sys.path.insert(0, temporary)
-            asyncio.run(run(config, first, second, observer))
+            async def boot_twice():
+                await run(config, first, second, observer)
+                await restart_and_verify(config)
+
+            asyncio.run(boot_twice())
     finally:
         for client in (first, second, observer):
             client.close()
