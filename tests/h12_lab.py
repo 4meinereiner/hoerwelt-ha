@@ -122,7 +122,7 @@ def publish_migration_discovery(first, second):
     return uid, f"{root_b}_bonus", f"{app_root}_time_category"
 
 
-async def migration_trial(hass, first, second, mqtt_entry, dev_a, dev_b, parent, child):
+async def migration_trial(hass, config, first, second, mqtt_entry, dev_a, dev_b, parent, child):
     from custom_components.hoerwelt.migration import apply, inventory, journal
 
     registry = er.async_get(hass)
@@ -141,7 +141,16 @@ async def migration_trial(hass, first, second, mqtt_entry, dev_a, dev_b, parent,
     assert next(row for row in inventory(hass, dev_a.entry) if row.entity_id == app).change
     async_expose_entity(hass, "conversation", entity_a, True)
     first.publish(A + "/media/device/state", BRIEF)
-    await until(lambda: hass.states.get(entity_a).state == "900")
+    await until(lambda: hass.states.get(entity_a).state in {"900", "900.0"})
+    (config / "configuration.yaml").write_text(json.dumps({"automation": [{
+        "id": "h13_fixture_reference", "alias": "H13 fixture reference",
+        "triggers": [{"trigger": "event", "event_type": "h13_reference_only"}],
+        "actions": [{"action": "number.set_value", "target": {"entity_id": entity_a},
+                     "data": {"value": 20}}],
+    }]}))
+    await hass.services.async_call("automation", "reload", {}, blocking=True,
+                                   context=Context(user_id=parent.id))
+    await until(lambda: hass.states.get("automation.h13_fixture_reference"))
     old_registry_id = registry.async_get(entity_a).id
     baseline = hass.states.get(entity_a).state
     plan = inventory(hass, dev_a.entry)
@@ -190,6 +199,7 @@ async def migration_trial(hass, first, second, mqtt_entry, dev_a, dev_b, parent,
         target, form = await preview()
         assert entity_a in form["description_placeholders"]["report"]
         assert app in form["description_placeholders"]["report"]
+        assert "automation.h13_fixture_reference" in form["description_placeholders"]["report"]
         assert unknown in form["description_placeholders"]["report"]
         assert entity_b not in form["description_placeholders"]["report"]
         assert registry.async_get(entity_a).disabled_by is None
@@ -366,7 +376,7 @@ async def check(hass, config, first, second, observer):
     await until(lambda: bool(dev_b.get("device")))
     print("PASS lifecycle: three reloads, listener cleanup, broker last will on transport loss and fresh state after reconnect")
 
-    await migration_trial(hass, first, second, entry, dev_a, dev_b, parent, child)
+    await migration_trial(hass, config, first, second, entry, dev_a, dev_b, parent, child)
 
     counts = Counter()
     db = config / "home-assistant_v2.db"
@@ -426,7 +436,13 @@ async def restart_and_verify(config):
         assert entity_id and registry.async_get(entity_id).disabled_by is er.RegistryEntryDisabler.USER
         await asyncio.sleep(0.5)
         assert hass.states.get(entity_id) is None
-        print("PASS H1.3: real HA restart reloads the disabled registry entry with retained Discovery")
+        with sqlite3.connect(f"file:{config / 'home-assistant_v2.db'}?mode=ro", uri=True) as db:
+            total, = db.execute(
+                "SELECT COUNT(*) FROM states JOIN states_meta USING (metadata_id) "
+                "WHERE states_meta.entity_id = ?", (entity_id,)
+            ).fetchone()
+        assert total > 0, "Previous Recorder rows did not survive the migration"
+        print("PASS H1.3: real HA restart preserves the disabled registry entry and previous Recorder rows")
     finally:
         await hass.async_stop(force=True)
 

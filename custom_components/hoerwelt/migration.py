@@ -100,7 +100,7 @@ def inventory(hass, config_entry):
     candidates = []
     for mqtt_entry in hass.config_entries.async_entries("mqtt"):
         # A name collision in another broker entry cannot be proof of identity.
-        scoped_root = root if root and mqtt_entry.entry_id in root.config_entries else None
+        scoped_root = root if root and root.config_entry_id == mqtt_entry.entry_id else None
         for entity in er.async_entries_for_config_entry(entities, mqtt_entry.entry_id):
             if entity.platform != "mqtt":
                 continue
