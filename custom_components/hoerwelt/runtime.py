@@ -14,6 +14,7 @@ from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
+from .discovery import shared_device_info
 from .protocol import decode, device_id, number
 
 DOMAIN = "hoerwelt"
@@ -68,6 +69,7 @@ class Device:
         self.entry = entry
         self.prefix = entry.data["prefix"]
         self.ident = device_id(self.prefix)
+        self.device_info = shared_device_info(hass, self.ident, entry.title)
         self.store = Store(hass, 1, f"hoerwelt.h11.{self.ident}")
         self.drafts = {}
         self.baseline = None

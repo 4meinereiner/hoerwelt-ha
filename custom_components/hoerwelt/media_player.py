@@ -32,8 +32,14 @@ STATES = {
 }
 
 
+PARALLEL_UPDATES = 0
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
-    player = HoerweltPlayer(entry.data["prefix"], entry.title, announcement_key(hass, entry))
+    player = HoerweltPlayer(
+        entry.data["prefix"], entry.title, announcement_key(hass, entry),
+        device_info=entry.runtime_data.device_info,
+    )
     entry.runtime_data.player = player
     async_add_entities([player])
 
@@ -43,12 +49,14 @@ class HoerweltPlayer(MediaPlayerEntity):
     _attr_has_entity_name = True
     _attr_name = "Mediaplayer"
 
-    def __init__(self, prefix, name, announcement_key=None):
+    def __init__(self, prefix, name, announcement_key=None, *, device_info=None):
         self._prefix = prefix
         self._announcement_key = announcement_key
         identifier = device_id(prefix)
         self._attr_unique_id = f"hoerwelt_{identifier}_player"
-        self._attr_device_info = DeviceInfo(identifiers={("mqtt", f"freekiosk_{identifier}")}, default_name=name)
+        self._attr_device_info = device_info or DeviceInfo(
+            identifiers={("mqtt", f"freekiosk_{identifier}")}, name=name
+        )
         self._online = False
         self._snapshot = {}
         self._volume = None

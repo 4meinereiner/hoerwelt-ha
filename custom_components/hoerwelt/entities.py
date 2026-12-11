@@ -7,7 +7,6 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.text import TextEntity
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 
 from .runtime import DOMAIN, NOTICES, announcement_key, require_parent
@@ -44,7 +43,7 @@ class H1Entity(Entity):
         self.key = key
         self._attr_name = label
         self._attr_unique_id = f"{device.ident}_h11_{key}"
-        self._attr_device_info = DeviceInfo(identifiers={("mqtt", "freekiosk_" + device.ident)}, default_name=device.entry.title)
+        self._attr_device_info = device.device_info
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()

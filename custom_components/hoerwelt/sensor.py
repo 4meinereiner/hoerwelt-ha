@@ -1,6 +1,9 @@
 from .entities import GROUPS, Snapshot, scope_sensors
 
 
+PARALLEL_UPDATES = 0
+
+
 async def async_setup_entry(hass, entry, add):
     device = entry.runtime_data
     add([Snapshot(device, "online", "Hörwelt-Status"),

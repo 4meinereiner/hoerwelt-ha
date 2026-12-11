@@ -25,7 +25,25 @@ def candidate(payload):
     ids = device.get("identifiers", device.get("ids", []))
     if not isinstance(ids, (str, list)) or (ids != "freekiosk_" + ident and "freekiosk_" + ident not in (ids if isinstance(ids, list) else [])):
         return None
-    return prefix, ident, device.get("name", device.get("name_by_user"))
+    proposed = device.get("name", device.get("name_by_user"))
+    return prefix, ident, proposed if isinstance(proposed, str) else None
+
+
+def mqtt_device(hass, ident):
+    registry = dr.async_get(hass)
+    identifier = ("mqtt", "freekiosk_" + ident)
+    for entry in hass.config_entries.async_entries(mqtt.DOMAIN):
+        if (device := registry.async_get_device_by_identifier(identifier, entry.entry_id)) is not None:
+            return device
+    return None
+
+
+def shared_device_info(hass, ident, name):
+    """Use the MQTT device name if already registered, including after reload."""
+    identifiers = {("mqtt", "freekiosk_" + ident)}
+    if mqtt_device(hass, ident):
+        return dr.DeviceInfo(identifiers=identifiers)
+    return dr.DeviceInfo(identifiers=identifiers, name=name)
 
 
 async def scan(hass):
@@ -37,7 +55,7 @@ async def scan(hass):
         item = candidate(message.payload)
         if item is not None:
             prefix, ident, proposed = item
-            device = dr.async_get(hass).async_get_device(identifiers={("mqtt", "freekiosk_" + ident)})
+            device = mqtt_device(hass, ident)
             if device:
                 found[prefix] = device.name_by_user or device.name or proposed or ident
 

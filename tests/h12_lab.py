@@ -10,6 +10,7 @@ import queue
 import resource
 import sqlite3
 import shutil
+import socket
 import sys
 import tempfile
 from threading import Event
@@ -38,7 +39,8 @@ class Client:
         self.subscribed = Event()
         self.messages = queue.Queue()
         self.acks = queue.Queue()
-        self.client = paho.Client(paho.CallbackAPIVersion.VERSION2, protocol=paho.MQTTv5)
+        self.client = paho.Client(paho.CallbackAPIVersion.VERSION2, protocol=paho.MQTTv5,
+                                  reconnect_on_failure=False)
         self.client.username_pw_set(account, os.environ[env])
         self.client.tls_set(CA)
         self.client.on_connect = self.on_connect
@@ -66,6 +68,10 @@ class Client:
         sent = self.client.publish(topic, payload, qos=1, retain=retain)
         mid, reason = self.acks.get(timeout=5)
         assert mid == sent.mid and reason.is_failure is not permitted, (topic, reason)
+
+    def drop_transport(self):
+        self.client.socket().shutdown(socket.SHUT_RDWR)
+        self.client.loop_stop()
 
     def close(self):
         self.client.disconnect()
@@ -199,17 +205,16 @@ async def check(hass, config, first, second, observer):
         assert await hass.config_entries.async_reload(old.entry.entry_id)
         dev_a = devices[old.entry.entry_id]
         assert dev_a is not old and not old.cancels and not old.listeners and not old.pending
-    second.publish(B + "/availability", "offline", retain=True)
+    second.drop_transport()
     await until(lambda: not dev_b.online and not dev_b.get("device"))
-    second.close()
-    second.connect(B + "/set/#")
+    second.connect("freekiosk/#", will=B + "/availability")
     second.publish(B + "/availability", "online", retain=True)
     await until(lambda: dev_b.online)
     await asyncio.sleep(0.25)
     assert not dev_b.get("device")
     second.publish(B + "/media/device/state", BRIEF)
     await until(lambda: bool(dev_b.get("device")))
-    print("PASS lifecycle: three reloads, listener cleanup, device disconnect and fresh state after reconnect")
+    print("PASS lifecycle: three reloads, listener cleanup, broker last will on transport loss and fresh state after reconnect")
 
     counts = Counter()
     db = config / "home-assistant_v2.db"
@@ -240,8 +245,16 @@ async def check(hass, config, first, second, observer):
                       "broker_messages_observed_by_suffix": dict(counts),
                       "sensor_rows_added": sum(after.values()) - sum(before.values()),
                       "recorder_file_bytes": db.stat().st_size}))
-    await hass.config_entries.async_remove(dev_b.entry.entry_id)
-    assert not dev_b.cancels and not dev_b.listeners and not dev_b.pending
+    for cycle in range(3):
+        removed = await hass.config_entries.async_remove(dev_b.entry.entry_id)
+        assert not removed["require_restart"]
+        assert not dev_b.cancels and not dev_b.listeners and not dev_b.pending
+        if cycle < 2:
+            flow = await hass.config_entries.flow.async_init("hoerwelt", context={"source": "user"})
+            created = await hass.config_entries.flow.async_configure(flow["flow_id"], {"device": B})
+            assert created["type"] == "create_entry", created
+            dev_b = next(dev for dev in devices.values() if dev.prefix == B)
+    print("PASS lifecycle: remove, re-add and remove the second device with no live listeners")
 
 
 async def run(config, first, second, observer):
@@ -265,7 +278,7 @@ def main():
     observer = Client("ha", "HW_LAB_HA")
     try:
         first.connect(A + "/set/#")
-        second.connect(B + "/set/#")
+        second.connect("freekiosk/#", will=B + "/availability")
         observer.connect("freekiosk/#")
         first.publish(A + "/set/policy", "fixture", permitted=False)
         first.publish(B + "/availability", "fixture", permitted=False)
