@@ -111,10 +111,11 @@ def publish_migration_discovery(first, second):
     uid = f"{root_a}_bonus"
     app_root = f"hoerwelt_{a_id}_de.ph1b.audiobook"
     for client, prefix, root in ((first, A, root_a), (second, B, root_b)):
+        state_topic = prefix + "/media/fixture/history"
+        client.publish(state_topic, "900", retain=True)
         discovery(client, prefix, "number", "migration_bonus", unique_id=f"{root}_bonus",
                   command_topic=prefix + "/set/device/bonus_minutes", min=0, max=1440,
-                  state_topic=prefix + "/media/device/state",
-                  value_template="{{ value_json.remaining_seconds }}")
+                  state_topic=state_topic)
     discovery(first, A, "select", "migration_app", unique_id=f"{app_root}_time_category",
               device={"identifiers": [app_root], "name": "Fixture app", "via_device": root_a},
               command_topic=A + "/set/app/de.ph1b.audiobook/category",
@@ -140,7 +141,6 @@ async def migration_trial(hass, config, first, second, mqtt_entry, dev_a, dev_b,
     await until(lambda: hass.states.get(entity_a) and hass.states.get(app))
     assert next(row for row in inventory(hass, dev_a.entry) if row.entity_id == app).change
     async_expose_entity(hass, "conversation", entity_a, True)
-    first.publish(A + "/media/device/state", BRIEF)
     await until(lambda: hass.states.get(entity_a).state in {"900", "900.0"})
     (config / "configuration.yaml").write_text(json.dumps({"automation": [{
         "id": "h13_fixture_reference", "alias": "H13 fixture reference",
