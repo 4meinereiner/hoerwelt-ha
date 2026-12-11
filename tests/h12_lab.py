@@ -119,8 +119,11 @@ async def check(hass, config, first, second, observer):
         client.publish(prefix + "/availability", "online", retain=True)
     discovery(first, A, "button", "disabled_legacy_control", command_topic=A + "/set/reboot")
     registry = er.async_get(hass)
+    discovery(first, A, "number", "disabled_legacy_bonus", command_topic=A + "/set/device/bonus_minutes",
+              min=0, max=1440)
     legacy = registry.async_get_entity_id
-    await until(lambda: legacy("button", "mqtt", "fixture_0123456789abcdef_hw03_disabled_legacy_control"))
+    await until(lambda: legacy("button", "mqtt", "fixture_0123456789abcdef_hw03_disabled_legacy_control")
+                and legacy("number", "mqtt", "fixture_0123456789abcdef_hw03_disabled_legacy_bonus"))
 
     first.publish(A + "/media/device/state", dict(BRIEF, remaining_seconds=41), retain=True)
     for prefix in (A, B):
@@ -181,10 +184,12 @@ async def check(hass, config, first, second, observer):
 
     legacy_id = legacy("button", "mqtt", "fixture_0123456789abcdef_hw03_disabled_legacy_control")
     await call("button", "press", {"entity_id": legacy_id}, normal)
+    legacy_bonus = legacy("number", "mqtt", "fixture_0123456789abcdef_hw03_disabled_legacy_bonus")
+    await call("number", "set_value", {"entity_id": legacy_bonus, "value": 20}, normal)
     await asyncio.sleep(0.5)
     assert first.messages.empty(), "Legacy action unexpectedly reached device"
-    print("PASS HA: core users, action permissions, no user context, anonymous HTTP")
-    print("PASS legacy discovery: normal user can call button; broker blocks retired command")
+    print("PASS HA: core users, action permissions, no user context, WebSocket roles and anonymous HTTP")
+    print("PASS legacy discovery: normal user can call legacy button and bonus rule; broker blocks both commands")
 
     order = {"device": dev_a.entry.entry_id, "operation": "bonus_add"}
     task = asyncio.create_task(call("hoerwelt", "manage", order, admin))
@@ -222,10 +227,13 @@ async def check(hass, config, first, second, observer):
     def recorder_counts():
         with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as conn:
             return dict(conn.execute(
-                "SELECT entity_id, COUNT(*) FROM states JOIN states_meta USING (metadata_id) "
-                "WHERE entity_id LIKE 'sensor.%' GROUP BY entity_id"
+                "SELECT states_meta.entity_id, COUNT(*) FROM states JOIN states_meta USING (metadata_id) "
+                "WHERE states_meta.entity_id LIKE 'sensor.%' GROUP BY states_meta.entity_id"
             ))
 
+    first.publish(A + "/media/device/state", BRIEF)
+    second.publish(B + "/media/device/state", BRIEF)
+    await until(lambda: dev_a.get("device") == BRIEF and dev_b.get("device") == BRIEF)
     await asyncio.sleep(2)
     before = recorder_counts()
     while not observer.messages.empty():
