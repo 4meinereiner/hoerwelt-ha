@@ -174,10 +174,20 @@ async def test(config):
             targets = {topic for topic, data in broker.messages if json.loads(data)["value"] == "15"}
             assert targets == {A + "/set/policy", B + "/set/policy"}
 
-            flow = await hass.config_entries.options.async_init(first.entry.entry_id)
-            assert flow["step_id"] == "init"
+            from custom_components.hoerwelt import async_migrate_entry
+            from custom_components.hoerwelt.diagnostics import async_get_config_entry_diagnostics
+            hass.config_entries.async_update_entry(first.entry, minor_version=1,
+                                                   options={"announcement_key": "bb" * 32})
+            assert await async_migrate_entry(hass, first.entry)
+            assert first.entry.data["announcement_key"] == "bb" * 32
+            assert "announcement_key" not in first.entry.options
+            await hass.async_block_till_done()
+            first = hass.data["hoerwelt_h11"][first.entry.entry_id]
+            flow = await hass.config_entries.flow.async_init("hoerwelt", context={
+                "source": "reconfigure", "entry_id": first.entry.entry_id})
+            assert flow["step_id"] == "reconfigure"
             old_id = first.player.entity_id
-            await hass.config_entries.options.async_configure(flow["flow_id"], {"announcement_key": "aa" * 32})
+            await hass.config_entries.flow.async_configure(flow["flow_id"], {"announcement_key": "aa" * 32})
             await hass.async_block_till_done()
             first = hass.data["hoerwelt_h11"][first.entry.entry_id]
             broker.live(A)
@@ -185,6 +195,11 @@ async def test(config):
             assert first.player.entity_id == old_id
             assert first.drafts["bonus"] == 15
             assert first.drafts["quick_1"] == "Ein vertrauter Familien-Schnelltext."
+            report = await async_get_config_entry_diagnostics(hass, first.entry)
+            assert report == {"mqtt_online": True, "announcement_configured": True}
+            assert first.entry.data["announcement_key"] == "aa" * 32
+            first.player.async_set_context(restricted)
+            await rejects(first.player.async_play_media("music", "https://example.invalid/audio"))
             pairing = {"entity_id": [first.player.entity_id], "text": "Test"}
             await rejects(call("announce", pairing, restricted))
             await call("announce", pairing)

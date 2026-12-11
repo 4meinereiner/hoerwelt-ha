@@ -10,7 +10,7 @@ from homeassistant.components.text import TextEntity
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 
-from .runtime import DOMAIN, NOTICES, require_parent
+from .runtime import DOMAIN, NOTICES, announcement_key, require_parent
 
 NUMBERS = {
     "limit": ("Tageslimit (0 = unbegrenzt)", 0, 1440, 60), "bonus": ("Zusatzzeit (Min.)", 1, 1440, 10),
@@ -174,9 +174,7 @@ class Snapshot(H1Entity, SensorEntity):
     @property
     def extra_state_attributes(self):
         if self.scope == "online":
-            return {"apps": dict(self.device.apps), "announcement_pairing": bool(
-                self.device.entry.options.get("announcement_key") or
-                self.hass.data.get(DOMAIN + "_announcement_keys", {}).get(self.device.prefix))}
+            return {"apps": dict(self.device.apps), "announcement_pairing": bool(announcement_key(self.hass, self.device.entry))}
         if self.field:
             return None
         data = self.device.get(self.scope)

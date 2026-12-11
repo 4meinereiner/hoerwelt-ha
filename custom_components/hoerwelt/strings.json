@@ -14,18 +14,8 @@
           "name": "Name",
           "prefix": "Device MQTT prefix"
         }
-      }
-    },
-    "error": {
-      "invalid_prefix": "Enter a valid Hörwelt MQTT device prefix."
-    },
-    "abort": {
-      "already_configured": "This Hörwelt is already configured."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
+      },
+      "reconfigure": {
         "title": "Announcement pairing",
         "description": "Enter the key shown in the PIN-protected parent mode. Leave blank to keep it. The saved key is never displayed here.",
         "data": {
@@ -35,7 +25,12 @@
       }
     },
     "error": {
+      "invalid_prefix": "Enter a valid Hörwelt MQTT device prefix.",
       "invalid_key": "Enter the 64 hexadecimal characters shown on the device."
+    },
+    "abort": {
+      "already_configured": "This Hörwelt is already configured.",
+      "reconfigure_successful": "Announcement configuration saved."
     }
   }
 }

@@ -14,18 +14,8 @@
           "name": "Gerätename",
           "prefix": "MQTT-Gerätepräfix"
         }
-      }
-    },
-    "error": {
-      "invalid_prefix": "Gib ein gültiges Hörwelt-MQTT-Präfix ein."
-    },
-    "abort": {
-      "already_configured": "Dieses Hörwelt-Gerät ist bereits eingerichtet."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
+      },
+      "reconfigure": {
         "title": "Durchsagen koppeln",
         "description": "Schlüssel aus dem PIN-geschützten Elternmodus eingeben. Leer lassen, um die gespeicherte Kopplung zu behalten. Der gespeicherte Schlüssel wird hier nie angezeigt.",
         "data": {
@@ -35,7 +25,12 @@
       }
     },
     "error": {
+      "invalid_prefix": "Gib ein gültiges Hörwelt-MQTT-Präfix ein.",
       "invalid_key": "Gib die 64 Hexadezimalzeichen vom Gerät ein."
+    },
+    "abort": {
+      "already_configured": "Dieses Hörwelt-Gerät ist bereits eingerichtet.",
+      "reconfigure_successful": "Durchsagen-Konfiguration gespeichert."
     }
   }
 }

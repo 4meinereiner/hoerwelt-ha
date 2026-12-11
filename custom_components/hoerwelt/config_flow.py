@@ -3,7 +3,6 @@
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     SelectOptionDict, SelectSelector, SelectSelectorConfig, TextSelector,
     TextSelectorConfig, TextSelectorType,
@@ -20,14 +19,10 @@ def key_selector():
 
 class HoerweltConfigFlow(config_entries.ConfigFlow, domain="hoerwelt"):
     VERSION = 1
+    MINOR_VERSION = 2
 
     def __init__(self):
         self._devices = None
-
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry):
-        return HoerweltOptions()
 
     async def async_step_user(self, user_input=None):
         if self._devices is None:
@@ -66,21 +61,20 @@ class HoerweltConfigFlow(config_entries.ConfigFlow, domain="hoerwelt"):
         }), errors=errors)
 
 
-class HoerweltOptions(config_entries.OptionsFlow):
-    async def async_step_init(self, user_input=None):
+    async def async_step_reconfigure(self, user_input=None):
         errors = {}
         if user_input is not None:
-            new_key = user_input.get("announcement_key", "").strip()
-            options = dict(self.config_entry.options)
-            if new_key and not KEY.fullmatch(new_key):
+            key = user_input.get("announcement_key", "").strip()
+            if key and not KEY.fullmatch(key):
                 errors["announcement_key"] = "invalid_key"
             else:
+                entry = self._get_reconfigure_entry()
                 if user_input.get("clear_key"):
-                    options.pop("announcement_key", None)
-                elif new_key:
-                    options["announcement_key"] = new_key
-                return self.async_create_entry(title="", data=options)
-        return self.async_show_form(step_id="init", data_schema=vol.Schema({
+                    return self.async_update_reload_and_abort(entry, data_updates={"announcement_key": None})
+                if key:
+                    return self.async_update_reload_and_abort(entry, data_updates={"announcement_key": key})
+                return self.async_update_reload_and_abort(entry)
+        return self.async_show_form(step_id="reconfigure", data_schema=vol.Schema({
             vol.Optional("announcement_key"): key_selector(),
             vol.Optional("clear_key", default=False): bool,
         }), errors=errors)

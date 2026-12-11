@@ -33,9 +33,16 @@ NOTICES = {
 }
 
 
+def announcement_key(hass, entry):
+    """Use legacy YAML only until a key has been explicitly configured or cleared."""
+    if "announcement_key" in entry.data:
+        return entry.data["announcement_key"]
+    return hass.data.get(DOMAIN + "_announcement_keys", {}).get(entry.data["prefix"])
+
+
 async def require_parent(hass, context):
     user = await hass.auth.async_get_user(context.user_id) if context and context.user_id else None
-    if user is None or not user.is_admin:
+    if user is None or not user.is_active or not user.is_admin:
         raise Unauthorized()
 
 

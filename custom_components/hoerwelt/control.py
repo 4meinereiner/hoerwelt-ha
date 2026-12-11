@@ -9,6 +9,7 @@ from homeassistant.components import mqtt
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 
 from .dashboard import render
 from .runtime import ACTIONS, DOMAIN, QUICK, TEAMS, copy_day, require_parent
@@ -68,11 +69,11 @@ def register_actions(hass):
             else:
                 await lookup[entity].async_stop_announcement()
 
-    hass.services.async_register(DOMAIN, "dashboard", dashboard, schema=vol.Schema({}),
+    async_register_admin_service(hass, DOMAIN, "dashboard", dashboard, schema=vol.Schema({}),
                                  supports_response=SupportsResponse.ONLY)
-    hass.services.async_register(DOMAIN, "manage", manage, schema=MANAGE)
-    hass.services.async_register(DOMAIN, "announce", announcements, schema=SPEAK)
-    hass.services.async_register(DOMAIN, "stop_announcement", announcements, schema=STOP)
+    async_register_admin_service(hass, DOMAIN, "manage", manage, schema=MANAGE)
+    async_register_admin_service(hass, DOMAIN, "announce", announcements, schema=SPEAK)
+    async_register_admin_service(hass, DOMAIN, "stop_announcement", announcements, schema=STOP)
 
 
 async def execute(origin, target, request, draft, devices):

@@ -18,9 +18,11 @@ def device_id(prefix: str) -> str:
 
 
 def decode(payload: str) -> dict:
+    if not isinstance(payload, str) or len(payload) > 32768:
+        return {}
     try:
         data = json.loads(payload)
-    except (ValueError, TypeError):
+    except (ValueError, RecursionError):
         return {}
     return data if isinstance(data, dict) else {}
 
