@@ -175,6 +175,10 @@ async def test(config):
             assert targets == {A + "/set/policy", B + "/set/policy"}
 
             from custom_components.hoerwelt import async_migrate_entry
+            from custom_components.hoerwelt.protocol import decode
+            assert decode("[" * 15000 + "]" * 15000) == {}
+            assert decode(" " * 33000) == {}
+            assert decode('{"online":true}') == {"online": True}
             from custom_components.hoerwelt.diagnostics import async_get_config_entry_diagnostics
             hass.config_entries.async_update_entry(first.entry, minor_version=1,
                                                    options={"announcement_key": "bb" * 32})

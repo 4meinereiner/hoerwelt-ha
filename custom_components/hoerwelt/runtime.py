@@ -270,7 +270,8 @@ class Device:
             elif key.endswith("_low"):
                 triggered = before > int(self.drafts.get("warn", 3)) * 60 >= after > 0
             elif key.endswith("_done"):
-                triggered = before > 0 == after and "daily_limit" in (new.get("block_reasons") or [])
+                reasons = new.get("block_reasons")
+                triggered = before > 0 == after and isinstance(reasons, list) and "daily_limit" in reasons
             elif key == "bonus":
                 triggered = after > before and old.get("day") == day
             else:

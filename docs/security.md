@@ -10,7 +10,9 @@ Prüfstand ist der Zweig security/h1.1, basierend auf v0.3.1. Diese Arbeit dient
 | Private Angaben aus Diagnosen fernhalten | Die HA-Diagnose gibt nur zwei Statuswerte aus. Sie enthält weder Schlüssel noch rohe MQTT-Inhalte. |
 | Externe Daten prüfen | Größenlimit beim JSON-Eingang, Abfangen nicht lesbarer und zu tief verschachtelter Daten, keine gespeicherten MQTT-Durchsagebestätigungen. |
 | Minimale Angriffsfläche | Die Integration registriert eigene Aktionen und keine eigenen HTTP-Endpunkte, Webhooks oder WebSocket-Befehle. MQTT wird von Home Assistant bereitgestellt. |
-| HA- und Marketplace-Prüfungen | Hassfest, HACS-Validierung und Core-Tests für 2026.11 und 2026.12 im CI. Eine Veröffentlichung erfordert einen manuellen Lauf auf main nach erfolgreichen Prüfungen. |
+| HA- und Marketplace-Prüfungen | Hassfest, HACS-Validierung, Ruff-Sicherheitsregeln und Core-Tests für 2026.11 und 2026.12 im CI. Eine Veröffentlichung erfordert einen manuellen Lauf auf main nach erfolgreichen Prüfungen. |
+
+Die HACS-Katalogprüfung meldet zwei offene Metadatenpunkte: Repository-Themen und Markenlogo. Sie gibt keine Erlaubnis für den Einsatz am realen System.
 
 ## Für die Prüfung am realen System
 
