@@ -32,5 +32,31 @@
       "already_configured": "This Hörwelt is already configured.",
       "reconfigure_successful": "Announcement configuration saved."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Legacy MQTT migration",
+        "menu_options": {
+          "preview": "Review legacy entities",
+          "protocol": "Read migration log"
+        }
+      },
+      "preview": {
+        "title": "Review legacy entities",
+        "description": "{report}\n\nConfirmed changes disable recognised legacy controls and remove their exposure. Device rules, broker settings and references stay as configured. Review unclear entries and broker/discovery permissions before using this setup.",
+        "data": {
+          "confirm": "Disable the listed legacy controls for this device"
+        }
+      }
+    },
+    "abort": {
+      "completed": "The selected controls are disabled. Finish the broker, Discovery and dependency checks before relying on the migration.",
+      "incomplete": "Migration incomplete. Review the log and start a fresh review after correcting the open items.",
+      "stale": "The registry changed after the review. Reopen the assistant and check the new proposal.",
+      "unchanged": "There were no recognised controls to change. Check any unclear entries and the broker permissions separately.",
+      "no_protocol": "No migration log exists for this device.",
+      "protocol": "Saved original registry settings and last operation\n\n{report}"
+    }
   }
 }

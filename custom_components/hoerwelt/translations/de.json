@@ -32,5 +32,31 @@
       "already_configured": "Dieses Hörwelt-Gerät ist bereits eingerichtet.",
       "reconfigure_successful": "Durchsagen-Konfiguration gespeichert."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Alte MQTT-Entitäten migrieren",
+        "menu_options": {
+          "preview": "Altbestand prüfen",
+          "protocol": "Migrationsprotokoll ansehen"
+        }
+      },
+      "preview": {
+        "title": "Altbestand prüfen",
+        "description": "{report}\n\nDie Bestätigung deaktiviert die erkannten alten Bedienelemente und entzieht ihre Assist-Freigaben. Prüfe unklare Entitäten, Verweise und Broker-Berechtigungen vor der Nutzung.",
+        "data": {
+          "confirm": "Die aufgeführten alten Bedienelemente dieses Geräts deaktivieren"
+        }
+      }
+    },
+    "abort": {
+      "completed": "Die ausgewählten Bedienelemente sind deaktiviert. Prüfe noch Broker, Discovery und Verweise.",
+      "incomplete": "Migration unvollständig. Sieh ins Protokoll und starte nach Klärung eine neue Vorschau.",
+      "stale": "Der Bestand hat sich seit der Vorschau geändert. Öffne den Assistenten erneut und prüfe den neuen Vorschlag.",
+      "unchanged": "Es waren keine erkannten Bedienelemente zu ändern. Prüfe unklare Entitäten und Broker-Rechte gesondert.",
+      "no_protocol": "Für dieses Gerät gibt es noch kein Migrationsprotokoll.",
+      "protocol": "Gesicherte Ausgangseinstellungen und letzter Lauf\n\n{report}"
+    }
   }
 }
