@@ -22,3 +22,5 @@ Die HACS-Katalogprüfung meldet zwei offene Metadatenpunkte: Repository-Themen u
 - Die zwei Geräte mit getrennten Schlüsseln praktisch auf signierte Durchsagen, Zeitregeln und Widerruf prüfen.
 
 [Offizielle Vorgaben für sichere Integrationen](https://contributors.home-assistant.io/security/guides/integrations/) · [Marketplace-Validierung](https://contributors.home-assistant.io/marketplace/reference/validation/)
+
+Die fortgesetzte Prüfung ist im [H1.2-Prüfstand](h12.md) dokumentiert.

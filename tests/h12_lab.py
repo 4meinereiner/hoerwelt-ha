@@ -3,6 +3,7 @@
 import asyncio
 from collections import Counter
 import json
+import logging
 import os
 from pathlib import Path
 import queue
@@ -99,10 +100,12 @@ async def check(hass, config, first, second, observer):
         domain="mqtt", title="Loopback TLS",
         data={"broker": "127.0.0.1", "port": PORT, "protocol": "5", "username": "ha",
               "password": os.environ["HW_LAB_HA"], "certificate": Path(CA).read_text()},
-        source="user", version=1, minor_version=1, options={}, unique_id=None,
+        source="user", version=mqtt.CONFIG_ENTRY_VERSION, minor_version=mqtt.CONFIG_ENTRY_MINOR_VERSION,
+        options={}, unique_id=None,
         discovery_keys={}, subentries_data=(),
     )
     await hass.config_entries.async_add(entry)
+    assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
     assert await mqtt.async_wait_for_mqtt_client(hass), entry.state
     for client, prefix in ((first, A), (second, B)):
         discovery(client, prefix, "sensor", "policy_state", state_topic=prefix + "/media/device/state")
@@ -112,6 +115,7 @@ async def check(hass, config, first, second, observer):
     legacy = registry.async_get_entity_id
     await until(lambda: legacy("button", "mqtt", "fixture_0123456789abcdef_hw03_disabled_legacy_control"))
 
+    first.publish(A + "/media/device/state", dict(BRIEF, remaining_seconds=41), retain=True)
     for prefix in (A, B):
         flow = await hass.config_entries.flow.async_init("hoerwelt", context={"source": "user"})
         created = await hass.config_entries.flow.async_configure(flow["flow_id"], {"device": prefix})
@@ -121,15 +125,15 @@ async def check(hass, config, first, second, observer):
     dev_a = next(dev for dev in devices.values() if dev.prefix == A)
     dev_b = next(dev for dev in devices.values() if dev.prefix == B)
     await until(lambda: dev_a.online and dev_b.online and "bonus" in dev_a.entities)
+    assert not dev_a.get("device"), "Retained time state should not be used by Hörwelt"
     first.publish(A + "/media/device/state", BRIEF)
     second.publish(B + "/media/device/state", dict(BRIEF, remaining_seconds=180))
     await until(lambda: dev_a.get("device").get("remaining_seconds") == 900
                 and dev_b.get("device").get("remaining_seconds") == 180)
     for payload in ("not json", "[]", '{"revision":NaN}'):
         first.publish(A + "/media/device/state", payload)
-    first.publish(A + "/media/device/state", BRIEF)
-    await until(lambda: dev_a.get("device") == BRIEF)
-    await asyncio.sleep(0.2)
+    await asyncio.sleep(0.3)
+    assert dev_a.get("device") == BRIEF, "Invalid JSON modified the last valid time state"
     assert dev_b.get("device").get("remaining_seconds") == 180
 
     parent = await hass.auth.async_create_user("Fixture parents", group_ids=["system-admin"])
@@ -224,6 +228,7 @@ async def run(config, first, second, observer):
 
 
 def main():
+    logging.basicConfig(level=logging.WARNING)
     first = Client("player_a", "HW_LAB_A")
     second = Client("player_b", "HW_LAB_B")
     observer = Client("ha", "HW_LAB_HA")
@@ -239,6 +244,7 @@ def main():
         print("PASS ACL: per-device state and discovery, device cannot write commands, HA cannot write device state")
         with tempfile.TemporaryDirectory() as temporary:
             config = Path(temporary)
+            (config / "configuration.yaml").write_text("{}\n")
             shutil.copytree(Path("/project/custom_components"), config / "custom_components")
             sys.path.insert(0, temporary)
             asyncio.run(run(config, first, second, observer))
