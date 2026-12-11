@@ -3,10 +3,12 @@
 set -euo pipefail
 version="${1:?expected a Home Assistant Core series}.0"
 lab="$(mktemp -d)"
-broker_pid=
+broker_id=
 cleanup() {
-  if [[ -n "$broker_pid" ]]; then kill "$broker_pid" 2>/dev/null || true; wait "$broker_pid" || true; fi
-  if [[ -f "$lab/broker.log" ]]; then tail -n 40 "$lab/broker.log"; fi
+  if [[ -n "$broker_id" ]]; then
+    docker logs --tail 40 "$broker_id" || true
+    docker rm -f "$broker_id" >/dev/null || true
+  fi
   rm -f -- "$lab"/{ca.pem,ca.key,ca.srl,other.pem,other.key,server.csr,server.key,server.pem,ext,passwd,acl,broker.conf,broker.log}
   rmdir -- "$lab"
 }
@@ -59,14 +61,15 @@ persistence false
 log_type error
 log_type warning
 EOF
-mosquitto -c "$lab/broker.conf" > "$lab/broker.log" 2>&1 &
-broker_pid=$!
+broker_id="$(docker run --detach --network host --user "$(id -u):$(id -g)" \
+  --mount "type=bind,src=$lab,dst=$lab,readonly" \
+  --entrypoint /usr/sbin/mosquitto eclipse-mosquitto:2.0.22 -c "$lab/broker.conf")"
 tls=(-p "$HW_LAB_PORT" -V mqttv5 -q 1)
 for attempt in {1..30}; do
   if mosquitto_pub "${tls[@]}" -h 127.0.0.1 --cafile "$lab/ca.pem" -u player_a -P "$HW_LAB_A" -t "$a/availability" -m online -r 2>/dev/null; then
     break
   fi
-  kill -0 "$broker_pid"
+  [[ "$(docker inspect --format "{{.State.Running}}" "$broker_id")" == true ]]
   [[ "$attempt" -lt 30 ]]
   sleep 0.2
 done
