@@ -16,6 +16,8 @@ Stand für die Prüfung auf `security/h1.1`. Für die Abnahme eine getrennte HA-
 | Home Assistant | Die für beide Geräte zugelassenen Zustands- und Discovery-Pfade | Je Präfix ausschließlich `set/policy`, `set/announcement/speak`, `set/announcement/stop`, `set/player`, `set/volume`, bei Bedarf `set/brightness`, `set/audio_play`, `set/audio_stop` und freigegebene `set/app/<paket>/open` |
 | Gast und übrige IoT-Konten | Keine Hörwelt-Pfade | Keine Hörwelt-Pfade |
 
+Die Discovery-Freigaben in der Tabelle beschreiben das Labor. Bei einem Sicherheitsmodell mit nicht vertrauenswürdigen Kindergeräten Discovery-Schreibrechte ausschließlich einer vertrauenswürdigen Provisionierung geben. Ein Broker prüft die Topic-Namen, während Home Assistant auch die Inhalte der Discovery-Konfiguration für Geräteaktionen verwendet. Ohne Android-Discovery den Hörwelt-Eintrag über das manuelle Präfix koppeln. Bereits bekannte, schreibbare Discovery-Entitäten separat überprüfen.
+
 `<P1>` und `<P2>` stehen für die vollständigen Präfixe aus der Gerätediagnose. Der Test erzeugt eine konkrete ACL und verwendet `homeassistant/+/freekiosk_<id>/+/config` je Gerät für das Basisgerät. Android kann weitere App-Discovery-Knoten erzeugen. Falls diese benötigt werden, die tatsächlich publizierten, gerätespezifischen Pfade erfassen und freigeben. Für H1.2 genügt das Discovery-Basisgerät; zusätzliche App-Entitäten stammen aus Statusmeldungen der Integration. Bilder und Kameras bleiben bei dieser Positivliste gesperrt. [Mosquitto-Konfiguration](https://mosquitto.org/man/mosquitto-conf-5.html) · [Home Assistant MQTT](https://www.home-assistant.io/integrations/mqtt/) · [Android-MQTT-Quellstand](https://github.com/4meinereiner/freekiosk/tree/efbfffefb8567b1ac04744215f6d970fb853de7a/android/app/src/main/java/com/freekiosk/mqtt)
 
 ## Konten, alte Entitäten und Schlüssel
@@ -37,6 +39,7 @@ Bei einer Störung zuerst HA-MQTT-Verbindung, Zertifikatsnamen, Verfügbarkeit u
 - [ ] Samsung A14 und A15 nach Build, Client-ID, Präfix, Konto und Durchsageschlüssel eindeutig zugeordnet.
 - [ ] TLS mit korrektem Broker-Namen, falscher CA und Hostnamenabweichung auf HA und beiden Geräten geprüft.
 - [ ] Ein Elternkonto und ein Standardkonto gegengeprüft. Zusatzzeit, Limits, Regeln, App-Kategorie und Durchsage als Standardkonto abgewiesen. Keine alten direkten MQTT-Pfade für diese Aktionen.
+- [ ] Discovery stammt ausschließlich aus der vorgesehenen vertrauenswürdigen Quelle.
 - [ ] Gemeinsam genutztes Assist und Zeitautomation ohne Benutzerkontext getestet. Alte Skripte und Discovery-Bedienelemente überprüft.
 - [ ] Frischen und älteren Regelauftrag, Wiederholung, gespeicherte Nachricht und ungültigen Payload ausschließlich mit Testdaten geprüft. Die Regel am erwarteten Gerät genau einmal verändert.
 - [ ] Bei getrenntem Gerät, Brokerunterbrechung und Wiederanmeldung ist der korrekte Zustand sichtbar. Verpasste Elternbefehle wirken später nicht.
