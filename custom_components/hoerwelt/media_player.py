@@ -156,6 +156,8 @@ class HoerweltPlayer(MediaPlayerEntity):
 
     @callback
     def _player_state(self, message):
+        if message.retain:
+            return
         data = decode(message.payload)
         if not self._online or not isinstance(data.get("playback"), str):
             return
@@ -220,6 +222,8 @@ class HoerweltPlayer(MediaPlayerEntity):
 
     @callback
     def _audio_status(self, message):
+        if message.retain:
+            return
         data = decode(message.payload)
         if data.get("action") == "audioPlay":
             self._network_playing = data.get("status") == "started"

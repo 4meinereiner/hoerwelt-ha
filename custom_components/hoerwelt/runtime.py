@@ -285,6 +285,10 @@ class Device:
             if triggered:
                 self.last_notice[key] = day
                 self.save()
-                self.hass.async_create_task(self.player.async_announce(
-                    self.drafts.get("message_" + key) or label + ".",
-                    int(self.drafts.get("announce_volume", 60)), False))
+                self.entry.async_create_background_task(
+                    self.hass,
+                    self.player.async_announce(
+                        self.drafts.get("message_" + key) or label + ".",
+                        int(self.drafts.get("announce_volume", 60)), False),
+                    "Hörwelt automatic announcement",
+                )

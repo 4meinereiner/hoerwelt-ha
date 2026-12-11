@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import queue
 import resource
+import sqlite3
 import shutil
 import sys
 import tempfile
@@ -155,8 +156,22 @@ async def check(hass, config, first, second, observer):
     await call("number", "set_value", bonus, admin)
     assert dev_a.drafts["bonus"] == 15
     async with aiohttp.ClientSession() as session:
-        async with session.post("http://127.0.0.1:8123/api/services/hoerwelt/manage", json={}) as response:
+        base_url = "http://127.0.0.1:8123"
+        async with session.post(base_url + "/api/services/hoerwelt/manage", json={}) as response:
             assert response.status == 401, response.status
+        for role, expected in ((parent, True), (child, False)):
+            # Use Core-issued tokens against the live WebSocket API.
+            refresh = await hass.auth.async_create_refresh_token(role, client_id=base_url + "/")
+            access = hass.auth.async_create_access_token(refresh)
+            async with session.ws_connect(base_url + "/api/websocket") as ws:
+                assert (await ws.receive_json())["type"] == "auth_required"
+                await ws.send_json({"type": "auth", "access_token": access})
+                assert (await ws.receive_json())["type"] == "auth_ok"
+                await ws.send_json({"id": 1, "type": "call_service", "domain": "hoerwelt",
+                                    "service": "dashboard", "return_response": True})
+                result = await ws.receive_json()
+                assert result["type"] == "result" and result["id"] == 1
+                assert result["success"] is expected, "Unexpected WebSocket access result"
 
     legacy_id = legacy("button", "mqtt", "fixture_0123456789abcdef_hw03_disabled_legacy_control")
     await call("button", "press", {"entity_id": legacy_id}, normal)
@@ -197,18 +212,34 @@ async def check(hass, config, first, second, observer):
     print("PASS lifecycle: three reloads, listener cleanup, device disconnect and fresh state after reconnect")
 
     counts = Counter()
+    db = config / "home-assistant_v2.db"
+
+    def recorder_counts():
+        with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as conn:
+            return dict(conn.execute(
+                "SELECT entity_id, COUNT(*) FROM states JOIN states_meta USING (metadata_id) "
+                "WHERE entity_id LIKE 'sensor.%' GROUP BY entity_id"
+            ))
+
+    await asyncio.sleep(2)
+    before = recorder_counts()
+    while not observer.messages.empty():
+        observer.messages.get_nowait()
     wall, cpu = monotonic(), process_time()
-    for _ in range(30):
+    for _ in range(60):
         first.publish(A + "/media/device/state", BRIEF)
         second.publish(B + "/media/device/state", BRIEF)
         await asyncio.sleep(1)
     while not observer.messages.empty():
         counts[observer.messages.get_nowait().topic.rsplit("/", 1)[-1]] += 1
-    print(json.dumps({"idle_fixture_wall_s": round(monotonic()-wall, 2),
+    after = recorder_counts()
+    assert sum(counts.values()) >= 120, counts
+    print(json.dumps({"steady_fixture_wall_s": round(monotonic()-wall, 2),
                       "ha_process_cpu_s": round(process_time()-cpu, 3),
                       "ha_peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
-                      "broker_messages_observed_since_start_by_suffix": dict(counts),
-                      "recorder_file_bytes": (config / "home-assistant_v2.db").stat().st_size}))
+                      "broker_messages_observed_by_suffix": dict(counts),
+                      "sensor_rows_added": sum(after.values()) - sum(before.values()),
+                      "recorder_file_bytes": db.stat().st_size}))
     await hass.config_entries.async_remove(dev_b.entry.entry_id)
     assert not dev_b.cancels and not dev_b.listeners and not dev_b.pending
 
@@ -218,7 +249,7 @@ async def run(config, first, second, observer):
     loader.async_setup(hass)
     assert await bootstrap.async_from_config_dict({
         "homeassistant": {}, "http": {"server_host": "127.0.0.1"},
-        "api": {}, "recorder": {"commit_interval": 1},
+        "api": {}, "websocket_api": {}, "recorder": {"commit_interval": 1},
     }, hass) is hass
     await hass.async_start()
     try:

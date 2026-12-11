@@ -31,6 +31,7 @@ class Feature(IntFlag):
     PREVIOUS_TRACK = auto()
     SEEK = auto()
     VOLUME_SET = auto()
+    PLAY_MEDIA = auto()
 
 
 class State(Enum):
@@ -51,7 +52,7 @@ class Broker:
         self.sent = []
         self.timers = []
 
-    async def subscribe(self, hass, topic, handler):
+    async def subscribe(self, hass, topic, handler, **kwargs):
         self.subscribers[topic].append(handler)
         return lambda: self.subscribers[topic].remove(handler)
 
@@ -62,9 +63,9 @@ class Broker:
     async def publish(self, hass, topic, payload, **flags):
         self.sent.append((topic, payload, flags))
 
-    def receive(self, prefix, suffix, payload):
+    def receive(self, prefix, suffix, payload, *, retain=False):
         for handler in self.subscribers[f"{prefix}/{suffix}"]:
-            handler(SimpleNamespace(payload=payload))
+            handler(SimpleNamespace(payload=payload, retain=retain))
 
     def timer(self, hass, delay, handler):
         self.timers.append(handler)
@@ -98,6 +99,7 @@ def load_player(broker):
     add("homeassistant.util", dt=SimpleNamespace(utcnow=lambda: datetime.now(timezone.utc)))
     folder = Path(__file__).parents[1] / "custom_components" / "hoerwelt"
     add("b2_fixture", __path__=[str(folder)])
+    add("b2_fixture.runtime", announcement_key=lambda *_: None, require_parent=None)
     spec = importlib.util.spec_from_file_location("b2_fixture.media_player", folder / "media_player.py")
     player = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, modules):
@@ -141,6 +143,8 @@ class PlayerTest(unittest.IsolatedAsyncioTestCase):
             handler(False)
             handler(True)
         broker.receive(second, "availability", "online")
+        self.assertFalse(two.available)
+        broker.receive(second, "media/player/state", json.dumps(snapshot), retain=True)
         self.assertFalse(two.available)
         broker.receive(second, "media/player/state", json.dumps(snapshot))
         self.assertTrue(two.available)
