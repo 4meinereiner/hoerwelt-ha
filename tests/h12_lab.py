@@ -1,0 +1,251 @@
+"""Run against the loopback Mosquitto fixture and unpatched Home Assistant Core."""
+
+import asyncio
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import queue
+import resource
+import shutil
+import sys
+import tempfile
+from threading import Event
+from time import monotonic, process_time
+
+import aiohttp
+from paho.mqtt import client as paho
+
+from homeassistant import bootstrap, config_entries, loader
+from homeassistant.components import mqtt
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import Unauthorized
+from homeassistant.helpers import entity_registry as er
+
+PORT = int(os.environ["HW_LAB_PORT"])
+CA = "/fixture-ca.pem"
+A = "freekiosk/hoerwelt-0123456789abcdef_hw03"
+B = "freekiosk/hoerwelt-1123456789abcdef_hw03"
+BRIEF = {"day": "2026-12-11", "revision": 0, "remaining_seconds": 900,
+         "combined_remaining_seconds": 900, "total_used_seconds": 90}
+
+
+class Client:
+    def __init__(self, account, env):
+        self.ready = Event()
+        self.subscribed = Event()
+        self.messages = queue.Queue()
+        self.acks = queue.Queue()
+        self.client = paho.Client(paho.CallbackAPIVersion.VERSION2, protocol=paho.MQTTv5)
+        self.client.username_pw_set(account, os.environ[env])
+        self.client.tls_set(CA)
+        self.client.on_connect = self.on_connect
+        self.client.on_subscribe = lambda *_: self.subscribed.set()
+        self.client.on_message = lambda _c, _u, message: self.messages.put(message)
+        self.client.on_publish = lambda _c, _u, mid, reason, _p: self.acks.put((mid, reason))
+
+    def on_connect(self, _client, _userdata, _flags, reason, _properties):
+        assert not reason.is_failure, reason
+        self.ready.set()
+
+    def connect(self, topic, will=None):
+        self.ready.clear()
+        if will:
+            self.client.will_set(will, "offline", qos=1, retain=True)
+        self.client.connect("127.0.0.1", PORT, 15)
+        self.client.loop_start()
+        assert self.ready.wait(5)
+        self.subscribed.clear()
+        self.client.subscribe(topic, qos=1)
+        assert self.subscribed.wait(5)
+
+    def publish(self, topic, value, *, retain=False, permitted=True):
+        payload = json.dumps(value) if isinstance(value, dict) else value
+        sent = self.client.publish(topic, payload, qos=1, retain=retain)
+        mid, reason = self.acks.get(timeout=5)
+        assert mid == sent.mid and reason.is_failure is not permitted, (topic, reason)
+
+    def close(self):
+        self.client.disconnect()
+        self.client.loop_stop()
+
+
+async def until(predicate, seconds=12):
+    until_time = monotonic() + seconds
+    while not predicate():
+        assert monotonic() < until_time, "Condition not reached"
+        await asyncio.sleep(0.05)
+
+
+async def denied(call):
+    try:
+        await call
+    except Unauthorized:
+        return
+    raise AssertionError("Expected Home Assistant to reject the request")
+
+
+def discovery(client, prefix, component, name, **details):
+    ident = prefix.split("hoerwelt-", 1)[1]
+    client.publish(f"homeassistant/{component}/freekiosk_{ident}/{name}/config", {
+        "name": name, "unique_id": f"fixture_{ident}_{name}",
+        "device": {"identifiers": [f"freekiosk_{ident}"], "name": ident},
+        "availability_topic": prefix + "/availability", **details,
+    }, retain=True)
+
+
+async def check(hass, config, first, second, observer):
+    entry = config_entries.ConfigEntry(
+        domain="mqtt", title="Loopback TLS",
+        data={"broker": "127.0.0.1", "port": PORT, "protocol": "5", "username": "ha",
+              "password": os.environ["HW_LAB_HA"], "certificate": Path(CA).read_text()},
+        source="user", version=1, minor_version=1, options={}, unique_id=None,
+        discovery_keys={}, subentries_data=(),
+    )
+    await hass.config_entries.async_add(entry)
+    assert await mqtt.async_wait_for_mqtt_client(hass), entry.state
+    for client, prefix in ((first, A), (second, B)):
+        discovery(client, prefix, "sensor", "policy_state", state_topic=prefix + "/media/device/state")
+        client.publish(prefix + "/availability", "online", retain=True)
+    discovery(first, A, "button", "disabled_legacy_control", command_topic=A + "/set/reboot")
+    registry = er.async_get(hass)
+    legacy = registry.async_get_entity_id
+    await until(lambda: legacy("button", "mqtt", "fixture_0123456789abcdef_hw03_disabled_legacy_control"))
+
+    for prefix in (A, B):
+        flow = await hass.config_entries.flow.async_init("hoerwelt", context={"source": "user"})
+        created = await hass.config_entries.flow.async_configure(flow["flow_id"], {"device": prefix})
+        assert created["type"] == "create_entry", created
+
+    devices = hass.data["hoerwelt_h11"]
+    dev_a = next(dev for dev in devices.values() if dev.prefix == A)
+    dev_b = next(dev for dev in devices.values() if dev.prefix == B)
+    await until(lambda: dev_a.online and dev_b.online and "bonus" in dev_a.entities)
+    first.publish(A + "/media/device/state", BRIEF)
+    second.publish(B + "/media/device/state", dict(BRIEF, remaining_seconds=180))
+    await until(lambda: dev_a.get("device").get("remaining_seconds") == 900
+                and dev_b.get("device").get("remaining_seconds") == 180)
+    for payload in ("not json", "[]", '{"revision":NaN}'):
+        first.publish(A + "/media/device/state", payload)
+    first.publish(A + "/media/device/state", BRIEF)
+    await until(lambda: dev_a.get("device") == BRIEF)
+    await asyncio.sleep(0.2)
+    assert dev_b.get("device").get("remaining_seconds") == 180
+
+    parent = await hass.auth.async_create_user("Fixture parents", group_ids=["system-admin"])
+    child = await hass.auth.async_create_user("Fixture users", group_ids=["system-users"])
+    admin, normal = Context(user_id=parent.id), Context(user_id=child.id)
+
+    async def call(domain, action, data, context, response=False):
+        return await hass.services.async_call(domain, action, data, blocking=True, context=context,
+                                               return_response=response)
+
+    bonus = {"entity_id": dev_a.entities["bonus"].entity_id, "value": 15}
+    for context in (normal, Context()):
+        await denied(call("hoerwelt", "dashboard", {}, context, response=True))
+        await denied(call("hoerwelt", "manage", {"device": dev_a.entry.entry_id, "operation": "bonus_add"}, context))
+        await denied(call("number", "set_value", bonus, context))
+    await denied(call("mqtt", "publish", {"topic": "fixture/disabled", "payload": "probe"}, normal))
+    result = await call("hoerwelt", "dashboard", {}, admin, response=True)
+    assert len(result["views"]) == 9
+    await call("number", "set_value", bonus, admin)
+    assert dev_a.drafts["bonus"] == 15
+    async with aiohttp.ClientSession() as session:
+        async with session.post("http://127.0.0.1:8123/api/services/hoerwelt/manage", json={}) as response:
+            assert response.status == 401, response.status
+
+    legacy_id = legacy("button", "mqtt", "fixture_0123456789abcdef_hw03_disabled_legacy_control")
+    await call("button", "press", {"entity_id": legacy_id}, normal)
+    await asyncio.sleep(0.5)
+    assert first.messages.empty(), "Legacy action unexpectedly reached device"
+    print("PASS HA: core users, action permissions, no user context, anonymous HTTP")
+    print("PASS legacy discovery: normal user can call button; broker blocks retired command")
+
+    order = {"device": dev_a.entry.entry_id, "operation": "bonus_add"}
+    task = asyncio.create_task(call("hoerwelt", "manage", order, admin))
+    message = await asyncio.to_thread(first.messages.get, True, 5)
+    assert message.topic == A + "/set/policy" and not message.retain
+    data = json.loads(message.payload)
+    assert data["value"] == "15" and data["revision"] == 0
+    reply = {"protocol": "h1", "request_id": data["request_id"], "confirmed": True,
+             "revision": 1, "applied": dict(BRIEF, revision=1)}
+    first.publish(A + "/policy_result", reply)
+    first.publish(A + "/policy_result", reply)
+    await task
+    assert not dev_a.pending and second.messages.empty()
+    print("PASS policy: correct recipient, non-retained request, duplicate confirmation ignored")
+
+    for _ in range(3):
+        old = dev_a
+        assert await hass.config_entries.async_reload(old.entry.entry_id)
+        dev_a = devices[old.entry.entry_id]
+        assert dev_a is not old and not old.cancels and not old.listeners and not old.pending
+    second.publish(B + "/availability", "offline", retain=True)
+    await until(lambda: not dev_b.online and not dev_b.get("device"))
+    second.close()
+    second.connect(B + "/set/#")
+    second.publish(B + "/availability", "online", retain=True)
+    await until(lambda: dev_b.online)
+    await asyncio.sleep(0.25)
+    assert not dev_b.get("device")
+    second.publish(B + "/media/device/state", BRIEF)
+    await until(lambda: bool(dev_b.get("device")))
+    print("PASS lifecycle: three reloads, listener cleanup, device disconnect and fresh state after reconnect")
+
+    counts = Counter()
+    wall, cpu = monotonic(), process_time()
+    for _ in range(30):
+        first.publish(A + "/media/device/state", BRIEF)
+        second.publish(B + "/media/device/state", BRIEF)
+        await asyncio.sleep(1)
+    while not observer.messages.empty():
+        counts[observer.messages.get_nowait().topic.rsplit("/", 1)[-1]] += 1
+    print(json.dumps({"idle_fixture_wall_s": round(monotonic()-wall, 2),
+                      "ha_process_cpu_s": round(process_time()-cpu, 3),
+                      "ha_peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+                      "broker_messages_observed_since_start_by_suffix": dict(counts),
+                      "recorder_file_bytes": (config / "home-assistant_v2.db").stat().st_size}))
+    await hass.config_entries.async_remove(dev_b.entry.entry_id)
+    assert not dev_b.cancels and not dev_b.listeners and not dev_b.pending
+
+
+async def run(config, first, second, observer):
+    hass = HomeAssistant(str(config))
+    loader.async_setup(hass)
+    assert await bootstrap.async_from_config_dict({
+        "homeassistant": {}, "http": {"server_host": "127.0.0.1"},
+        "api": {}, "recorder": {"commit_interval": 1},
+    }, hass) is hass
+    await hass.async_start()
+    try:
+        await check(hass, config, first, second, observer)
+    finally:
+        await hass.async_stop(force=True)
+
+
+def main():
+    first = Client("player_a", "HW_LAB_A")
+    second = Client("player_b", "HW_LAB_B")
+    observer = Client("ha", "HW_LAB_HA")
+    try:
+        first.connect(A + "/set/#")
+        second.connect(B + "/set/#")
+        observer.connect("freekiosk/#")
+        first.publish(A + "/set/policy", "fixture", permitted=False)
+        first.publish(B + "/availability", "fixture", permitted=False)
+        second.publish(A + "/media/device/state", "fixture", permitted=False)
+        first.publish("homeassistant/sensor/freekiosk_1123456789abcdef_hw03/fixture/config", "", permitted=False)
+        observer.publish(A + "/media/device/state", "fixture", permitted=False)
+        print("PASS ACL: per-device state and discovery, device cannot write commands, HA cannot write device state")
+        with tempfile.TemporaryDirectory() as temporary:
+            config = Path(temporary)
+            shutil.copytree(Path("/project/custom_components"), config / "custom_components")
+            sys.path.insert(0, temporary)
+            asyncio.run(run(config, first, second, observer))
+    finally:
+        for client in (first, second, observer):
+            client.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -46,8 +46,24 @@ jobs:
           if [[ -f tests/h11_integration.py ]]; then
             bash tests/run-h11.sh "$HA_SERIES"
           fi
+  broker-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        core: ['2026.11', '2026.12']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y mosquitto mosquitto-clients
+      - name: Run isolated TLS, ACL, HA permissions and lifecycle tests
+        env:
+          HA_SERIES: ${{ matrix.core }}
+        run: bash tests/run-h12-lab.sh "$HA_SERIES"
   release:
-    needs: [test, manifest, marketplace, security-lint]
+    needs: [test, manifest, marketplace, security-lint, broker-lab]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

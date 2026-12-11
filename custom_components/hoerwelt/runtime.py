@@ -138,7 +138,12 @@ class Device:
 
     @callback
     def expire(self, _now):
-        self.changed()
+        expired = [scope for scope, received in self.received.items()
+                   if time() - received > (90 if scope == "diag" else 30)]
+        for scope in expired:
+            self.received.pop(scope)
+        if expired:
+            self.changed()
 
     def get(self, scope):
         if not self.online or time() - self.received.get(scope, 0) > (90 if scope == "diag" else 30):
@@ -149,9 +154,10 @@ class Device:
         before = self.get(scope)
         self.states[scope] = data
         self.received[scope] = time()
-        self.changed()
-        if before and self.online:
-            self.notice(scope, before, data)
+        if data != before:
+            self.changed()
+            if before and self.online:
+                self.notice(scope, before, data)
 
     @callback
     def availability(self, message):
@@ -182,18 +188,18 @@ class Device:
 
     @callback
     def hearing(self, message):
-        if not message.retain:
-            self.update("device", decode(message.payload))
+        if not message.retain and (data := decode(message.payload)):
+            self.update("device", data)
 
     @callback
     def screen(self, message):
-        if not message.retain:
-            self.update("screen", decode(message.payload))
+        if not message.retain and (data := decode(message.payload)):
+            self.update("screen", data)
 
     @callback
     def teams(self, message):
-        if not message.retain:
-            self.update("teams", decode(message.payload))
+        if not message.retain and (data := decode(message.payload)):
+            self.update("teams", data)
 
     @callback
     def app(self, message):

@@ -17,11 +17,24 @@ def device_id(prefix: str) -> str:
     return match.group(1)
 
 
+def _unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON field")
+        result[key] = value
+    return result
+
+
+def _invalid_constant(_value):
+    raise ValueError("Non-finite JSON constant")
+
+
 def decode(payload: str) -> dict:
     if not isinstance(payload, str) or len(payload) > 32768:
         return {}
     try:
-        data = json.loads(payload)
+        data = json.loads(payload, object_pairs_hook=_unique_fields, parse_constant=_invalid_constant)
     except (ValueError, RecursionError):
         return {}
     return data if isinstance(data, dict) else {}
