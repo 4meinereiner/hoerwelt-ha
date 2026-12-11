@@ -169,6 +169,12 @@ async def check(hass, config, first, second, observer):
     )
     assert shared_result.response.error_code
     assert not dev_a.drafts.get("blocked")
+    hass.bus.async_fire("h12_unattended_trial", {"entity_id": lock_draft})
+    automation = "automation.h12_unattended_fixture"
+    await until(lambda: hass.states.get(automation).attributes.get("last_triggered"))
+    await hass.async_block_till_done()
+    assert not dev_a.drafts.get("blocked"), "An unattended automation changed a parental control"
+    print("PASS automation: the real event-triggered automation could not change a parental switch")
     print("PASS Assist: protected switch is excluded from default exposure and a shared text request cannot change it")
     await denied(call("mqtt", "publish", {"topic": "fixture/disabled", "payload": "probe"}, normal))
     result = await call("hoerwelt", "dashboard", {}, admin, response=True)
@@ -250,14 +256,15 @@ async def check(hass, config, first, second, observer):
     while not observer.messages.empty():
         observer.messages.get_nowait()
     wall, cpu = monotonic(), process_time()
-    for _ in range(60):
+    cycles = int(os.environ.get("HW_LAB_SOAK_SECONDS", "60"))
+    for _ in range(cycles):
         first.publish(A + "/media/device/state", BRIEF)
         second.publish(B + "/media/device/state", BRIEF)
         await asyncio.sleep(1)
     while not observer.messages.empty():
         counts[observer.messages.get_nowait().topic.rsplit("/", 1)[-1]] += 1
     after = recorder_counts()
-    assert sum(counts.values()) >= 120, counts
+    assert sum(counts.values()) >= 2 * cycles, counts
     print(json.dumps({"steady_fixture_wall_s": round(monotonic()-wall, 2),
                       "ha_process_cpu_s": round(process_time()-cpu, 3),
                       "ha_peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
@@ -282,6 +289,12 @@ async def run(config, first, second, observer):
     assert await bootstrap.async_from_config_dict({
         "homeassistant": {}, "http": {"server_host": "127.0.0.1"},
         "api": {}, "websocket_api": {}, "conversation": {}, "recorder": {"commit_interval": 1},
+        "automation": [{
+            "id": "h12_unattended_fixture", "alias": "H12 unattended fixture",
+            "triggers": [{"trigger": "event", "event_type": "h12_unattended_trial"}],
+            "actions": [{"action": "switch.turn_on",
+                         "target": {"entity_id": "{{ trigger.event.data.entity_id }}"}}],
+        }],
     }, hass) is hass
     await hass.async_start()
     try:

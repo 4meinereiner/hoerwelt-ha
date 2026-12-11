@@ -86,7 +86,7 @@ deny_connection -h 127.0.0.1 --cafile "$lab/ca.pem"
 echo "PASS TLS: trusted CA and IP; rejected unrelated CA, host mismatch, wrong password and anonymous access"
 
 docker run --rm --network host --entrypoint python3 \
-  --env HW_LAB_PORT --env HW_LAB_HA --env HW_LAB_A --env HW_LAB_B \
+  --env HW_LAB_PORT --env HW_LAB_HA --env HW_LAB_A --env HW_LAB_B --env HW_LAB_SOAK_SECONDS \
   --mount "type=bind,src=$PWD,dst=/project,readonly" \
   --mount "type=bind,src=$lab/ca.pem,dst=/fixture-ca.pem,readonly" \
   "ghcr.io/home-assistant/home-assistant:$version" /project/tests/h12_lab.py
