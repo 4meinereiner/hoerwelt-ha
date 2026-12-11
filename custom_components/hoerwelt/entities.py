@@ -7,7 +7,7 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.text import TextEntity
-from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.entity import Entity, EntityCategory
 
 from .runtime import DOMAIN, NOTICES, announcement_key, require_parent
 
@@ -57,6 +57,7 @@ class H1Entity(Entity):
 
 
 class ParentControl(H1Entity):
+    _attr_entity_category = EntityCategory.CONFIG
     _parent_context = None
 
     def async_set_context(self, context):
@@ -142,6 +143,8 @@ class Snapshot(H1Entity, SensorEntity):
         super().__init__(device, key, label)
         self.scope = scope
         self.field = field
+        if scope in ("diag", "result", "online"):
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
         if field in STAT_FIELDS:
             self._attr_state_class = SensorStateClass.TOTAL_INCREASING
             self._attr_native_unit_of_measurement = STAT_FIELDS[field][1]

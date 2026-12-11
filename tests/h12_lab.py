@@ -20,7 +20,8 @@ import aiohttp
 from paho.mqtt import client as paho
 
 from homeassistant import bootstrap, config_entries, loader
-from homeassistant.components import mqtt
+from homeassistant.components import conversation, mqtt
+from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import entity_registry as er
@@ -159,6 +160,16 @@ async def check(hass, config, first, second, observer):
         await denied(call("hoerwelt", "dashboard", {}, context, response=True))
         await denied(call("hoerwelt", "manage", {"device": dev_a.entry.entry_id, "operation": "bonus_add"}, context))
         await denied(call("number", "set_value", bonus, context))
+    lock_draft = dev_a.entities["blocked"].entity_id
+    assert not async_should_expose(hass, "conversation", lock_draft)
+    await denied(call("switch", "turn_on", {"entity_id": lock_draft}, Context()))
+    registry.async_update_entity(lock_draft, aliases={"Hörwelt fixture switch"})
+    shared_result = await conversation.async_converse(
+        hass, "Turn on Hörwelt fixture switch", None, Context(), language="en"
+    )
+    assert shared_result.response.error_code
+    assert not dev_a.drafts.get("blocked")
+    print("PASS Assist: protected switch is excluded from default exposure and a shared text request cannot change it")
     await denied(call("mqtt", "publish", {"topic": "fixture/disabled", "payload": "probe"}, normal))
     result = await call("hoerwelt", "dashboard", {}, admin, response=True)
     assert len(result["views"]) == 9
@@ -270,7 +281,7 @@ async def run(config, first, second, observer):
     loader.async_setup(hass)
     assert await bootstrap.async_from_config_dict({
         "homeassistant": {}, "http": {"server_host": "127.0.0.1"},
-        "api": {}, "websocket_api": {}, "recorder": {"commit_interval": 1},
+        "api": {}, "websocket_api": {}, "conversation": {}, "recorder": {"commit_interval": 1},
     }, hass) is hass
     await hass.async_start()
     try:

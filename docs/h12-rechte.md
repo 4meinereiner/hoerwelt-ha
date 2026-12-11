@@ -1,6 +1,6 @@
 # H1.2 Berechtigungsmatrix
 
-Die Regeln gelten je Gerät und je App-Scope. Elternzugang ist ein aktiv angemeldeter HA-Administrator. **Kein Benutzer** bezeichnet interne Aufrufe mit leerem HA-Kontext. Anonyme REST-/WebSocket-Aufrufe werden von HA außen abgefangen. Ein tatsächlicher gemeinsamer Assist-Satellit muss zusätzlich auf dem Stand des Haushalts geprüft werden. Der HA-Dienstkontext des Aufrufs entscheidet über die Wirkung.
+Die Regeln gelten je Gerät und je App-Scope. Elternzugang ist ein aktiv angemeldeter HA-Administrator. **Kein Benutzer** bezeichnet interne Aufrufe mit leerem HA-Kontext. Anonyme REST-/WebSocket-Aufrufe werden von HA außen abgefangen. Neue Entwurfsentitäten sind als Konfigurationsentitäten kategorisiert und werden standardmäßig von Assist ausgenommen. Ein tatsächlicher gemeinsamer Assist-Satellit muss zusätzlich auf dem Stand des Haushalts geprüft werden. Der HA-Dienstkontext des Aufrufs entscheidet über die Wirkung.
 
 | Pfad | Eltern | Standard | Kein Benutzer | Gemeinsames Assist und Nachweis |
 | --- | --- | --- | --- | --- |
