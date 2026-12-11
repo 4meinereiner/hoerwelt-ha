@@ -40,3 +40,5 @@ Das Android-Hauptrepository bleibt [4meinereiner/freekiosk](https://github.com/4
 ## Vorhandene MQTT-Entitäten migrieren
 
 Der H1.3-Prüfstand enthält einen [Admin-Assistenten für den MQTT-Altbestand](docs/h13-betrieb.md). Die [Alt-Neu-Matrix](docs/h13-matrix.md) und die [Sicherheitsbewertung](docs/h13-sicherheit.md) beschreiben den Umfang und die erforderliche Heimnetzabnahme.
+
+[H1.3-Prüfstatus und Testprotokolle](docs/h13.md)

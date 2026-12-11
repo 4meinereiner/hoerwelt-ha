@@ -97,3 +97,7 @@ Die folgende Bewertung übernimmt alle 54 offiziellen Regel-IDs. Bronze bis Plat
 | [`async-dependency`](https://contributors.home-assistant.io/core/quality-scale/async-dependency/) | Entfällt | Keine eigene externe Gerätebibliothek. Asynchrone Core-MQTT-API. |
 | [`inject-websession`](https://contributors.home-assistant.io/core/quality-scale/inject-websession/) | Entfällt | Integration öffnet selbst keine HTTP-Verbindung. Für durch Android geladene Audio-URLs gilt die Android-Abnahme. |
 | [`strict-typing`](https://contributors.home-assistant.io/core/quality-scale/strict-typing/) | Offen | Strikter Typcheck fehlt. Mehrere Laufzeit- und Servicepfade sind untypisiert. |
+
+## Ergänzung für H1.3
+
+Die [Sicherheitsmatrix zur MQTT-Entitätsmigration](h13-sicherheit.md) ergänzt diesen Stand um Admin-Optionen, Registry-Änderungen, Assist-Entzug, das Migrationsjournal und Discovery-/Broker-Grenzen. Der [H1.3-Prüfstatus](h13.md) verlinkt auf die bestätigten Laborläufe.
