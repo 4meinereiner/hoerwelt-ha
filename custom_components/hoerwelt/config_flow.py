@@ -115,10 +115,11 @@ class LegacyMigrationFlow(config_entries.OptionsFlow):
             return self.async_abort(reason="no_protocol")
         rows = [f"**{record['status']}** · {record['updated']}"]
         rows.extend(
-            f"- `{row['entity_id']}` · device `{row['device_id']}` · "
+            f"- `{row['entity_id']}`  · device `{row['device_id']}` · "
             f"{row['disabled_by'] or 'enabled'} · Assist "
-            f"{', '.join(f'{key}={value}' for key, value in sorted(row['exposure'].items())) or 'default'}"
-            for row in record["originals"].values()
+            f"{', '.join(f'{key}={value}' for key, value in sorted(row['exposure'].items())) or 'default'} · "
+            f"{'pending' if registry_id in record['pending'] else 'original saved'}"
+            for registry_id, row in record["originals"].items()
         )
         rows.append(f"Pending: {len(record['pending'])} · Errors: {', '.join(record['errors'].values()) or '0'}")
         return self.async_abort(reason="protocol", description_placeholders={"report": "\n\n".join(rows)})

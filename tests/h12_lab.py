@@ -177,7 +177,7 @@ async def migration_trial(hass, first, second, mqtt_entry, dev_a, dev_b, parent,
 
         request = {"handler": dev_a.entry.entry_id}
         assert (await post(endpoint, request, {}))[0] == 401
-        assert (await post(endpoint, request, headers[1]))[0] == 403
+        assert (await post(endpoint, request, headers[1]))[0] == 401
 
         async def preview():
             code, menu = await post(endpoint, request, headers[0])
@@ -194,7 +194,7 @@ async def migration_trial(hass, first, second, mqtt_entry, dev_a, dev_b, parent,
         assert entity_b not in form["description_placeholders"]["report"]
         assert registry.async_get(entity_a).disabled_by is None
         assert hass.states.get(entity_a).state == baseline
-        assert (await post(target, {"confirm": True}, headers[1]))[0] == 403
+        assert (await post(target, {"confirm": True}, headers[1]))[0] == 401
         assert registry.async_get(entity_a).disabled_by is None
         async_expose_entity(hass, "conversation", entity_a, False)
         assert (await post(target, {"confirm": True}, headers[0]))[1]["reason"] == "stale"

@@ -4,10 +4,11 @@ import asyncio
 from collections import Counter
 from dataclasses import asdict, dataclass
 
-from homeassistant.components.automation import automations_with_entity
+from homeassistant.components.automation import automations_with_device, automations_with_entity
+from homeassistant.components.mqtt.const import CONF_CERTIFICATE, CONF_TLS_INSECURE
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.components.homeassistant.scene import scenes_with_entity
-from homeassistant.components.script import scripts_with_entity
+from homeassistant.components.script import scripts_with_device, scripts_with_entity
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
@@ -115,6 +116,9 @@ def inventory(hass, config_entry):
             dependencies = {
                 ref for lookup in DEPENDENCIES for ref in lookup(hass, entity.entity_id)
             }
+            if entity.device_id:
+                dependencies.update(automations_with_device(hass, entity.device_id))
+                dependencies.update(scripts_with_device(hass, entity.device_id))
             candidates.append(Candidate(
                 entity.id, entity.entity_id, entity.unique_id, entity.device_id, mqtt_entry.entry_id,
                 package, function.category, replacement_id(runtime, function.replacement, package),
@@ -141,13 +145,27 @@ async def _apply_locked(hass, config_entry, approved):
     if inventory(hass, config_entry) != approved:
         return "stale"
     changes = [row for row in approved if row.change]
-    if not changes:
-        return "unchanged"
+    if not hass.is_running:
+        return "incomplete"
     storage = journal(hass, config_entry.entry_id)
     record = await storage.async_load() or {}
     # Loading storage yielded to other registry or configuration updates.
     if inventory(hass, config_entry) != approved:
         return "stale"
+    if not changes:
+        if record.get("status") not in ("in_progress", "incomplete"):
+            return "unchanged"
+        rows = {row.registry_id: row for row in approved}
+        still_open = [
+            entry_id for entry_id in record["pending"]
+            if (row := rows.get(entry_id)) is None or row.disabled_by is None
+            or row.assistants_to_disable or hass.states.get(row.entity_id)
+        ]
+        if still_open:
+            return "incomplete"
+        record.update(status="completed", pending=[], errors={}, updated=utcnow().isoformat())
+        await storage.async_save(record)
+        return "completed"
     originals = record.get("originals", {})
     if record.get("status") in ("in_progress", "incomplete"):
         unresolved = set(record.get("pending", ()))
@@ -165,8 +183,8 @@ async def _apply_locked(hass, config_entry, approved):
     await storage.async_save(record)
     registry = er.async_get(hass)
     # No await between revalidation of the reviewed plan and registry updates.
-    if inventory(hass, config_entry) != approved:
-        record["errors"]["plan"] = "stale"
+    if not hass.is_running or inventory(hass, config_entry) != approved:
+        record["errors"]["plan"] = "stale_or_stopping"
     else:
         for row in changes:
             try:
@@ -208,6 +226,14 @@ def describe(rows, previous, hass):
         f"**Legacy:** {len(rows)} · **Admin/privacy:** {admin} · **Status retained:** {totals['status']} · "
         f"**Changes:** {changes} · **Unclear:** {totals['unknown']} · **Explicitly exposed:** {explicit}"
     ]
+    for entry in hass.config_entries.async_entries("mqtt"):
+        settings = entry.data | entry.options
+        if settings.get(CONF_TLS_INSECURE) is True:
+            lines.append("MQTT: Zertifikatsprüfung ist gelockert." if german else "MQTT: certificate verification is relaxed.")
+        elif not settings.get(CONF_CERTIFICATE):
+            lines.append("MQTT: In HA ist keine Broker-CA ausgewählt." if german else "MQTT: no broker CA is selected in HA.")
+    lines.append("Broker-ACL und Herkunft der Discovery-Konfiguration separat prüfen."
+                 if german else "Verify the broker ACL and Discovery provisioning separately.")
     if previous:
         lines.append(
             f"Letzter Lauf / Last run: `{previous['status']}` · {previous['updated']} · "
@@ -218,4 +244,4 @@ def describe(rows, previous, hass):
         exposure = ", ".join(sorted(key for key, value in row.exposure.items() if value))
         detail = " · ".join(filter(None, (row.package, row.replacement, ", ".join(row.dependencies), exposure)))
         lines.append(f"- `{row.entity_id}` · {decision} · {detail}".rstrip(" ·"))
-    return "\n\n".join(lines[:2]) + ("\n\n" + "\n".join(lines[2:]) if len(lines) > 2 else "")
+    return "\n\n".join(lines)
