@@ -1,5 +1,6 @@
 """Select an existing MQTT Hörwelt device and configure announcements in HA."""
 
+import probatio
 import voluptuous as vol
 
 from homeassistant import config_entries
@@ -105,7 +106,8 @@ class LegacyMigrationFlow(config_entries.OptionsFlow):
             return self.async_abort(reason=result)
         return self.async_show_form(
             step_id="preview",
-            data_schema=vol.Schema({vol.Required("confirm", default=False): bool}),
+            data_schema=probatio.Schema({probatio.Required("confirm", default=False): bool}),
+            last_step=True,
             description_placeholders={"report": describe(self._approved, previous, self.hass)},
         )
 

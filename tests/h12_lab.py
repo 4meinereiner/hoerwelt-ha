@@ -24,7 +24,7 @@ from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components import conversation, mqtt
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity, async_should_expose
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.exceptions import Unauthorized
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 
 PORT = int(os.environ["HW_LAB_PORT"])
@@ -120,7 +120,10 @@ def publish_migration_discovery(first, second):
               device={"identifiers": [app_root], "name": "Fixture app", "via_device": root_a},
               command_topic=A + "/set/app/de.ph1b.audiobook/category",
               options=["hearing", "screen", "exempt"])
-    return uid, f"{root_b}_bonus", f"{app_root}_time_category"
+    discovery(first, A, "button", "migration_open", unique_id=f"{app_root}_open",
+              device={"identifiers": [app_root], "name": "Fixture app", "via_device": root_a},
+              command_topic=A + "/set/app/de.ph1b.audiobook/open")
+    return uid, f"{root_b}_bonus", f"{app_root}_time_category", f"{app_root}_open"
 
 
 async def migration_trial(hass, config, first, second, mqtt_entry, dev_a, dev_b, parent, child):
@@ -128,17 +131,18 @@ async def migration_trial(hass, config, first, second, mqtt_entry, dev_a, dev_b,
 
     registry = er.async_get(hass)
     assert not any(row.change for row in inventory(hass, dev_b.entry))
-    uid, uid_b, app_uid = publish_migration_discovery(first, second)
+    uid, uid_b, app_uid, open_uid = publish_migration_discovery(first, second)
     lookup = registry.async_get_entity_id
     await until(lambda: lookup("number", "mqtt", uid) and lookup("number", "mqtt", uid_b)
-                and lookup("select", "mqtt", app_uid))
+                and lookup("select", "mqtt", app_uid) and lookup("button", "mqtt", open_uid))
     entity_a = lookup("number", "mqtt", uid)
     entity_b = lookup("number", "mqtt", uid_b)
     app = lookup("select", "mqtt", app_uid)
+    old_open = lookup("button", "mqtt", open_uid)
     unrelated = registry.async_get_or_create("number", "mqtt", "another_free_kiosk_bonus",
                                              config_entry=mqtt_entry)
     unknown = lookup("button", "mqtt", "fixture_0123456789abcdef_hw03_disabled_legacy_control")
-    await until(lambda: hass.states.get(entity_a) and hass.states.get(app))
+    await until(lambda: hass.states.get(entity_a) and hass.states.get(app) and hass.states.get(old_open))
     assert next(row for row in inventory(hass, dev_a.entry) if row.entity_id == app).change
     async_expose_entity(hass, "conversation", entity_a, True)
     await until(lambda: hass.states.get(entity_a).state in {"900", "900.0"})
@@ -226,11 +230,29 @@ async def migration_trial(hass, config, first, second, mqtt_entry, dev_a, dev_b,
         saved = await journal(hass, dev_a.entry.entry_id).async_load()
         assert saved["status"] == "completed" and not saved["pending"]
         assert saved["originals"][old_registry_id]["exposure"]["conversation"]
-        assert len(saved["originals"]) == 2
+        assert len(saved["originals"]) == 3
+        assert hass.states.get(old_open) is None
+        try:
+            await hass.services.async_call("button", "press", {"entity_id": old_open},
+                                           blocking=True, context=Context(user_id=child.id))
+        except ServiceValidationError:
+            pass
+        await asyncio.sleep(0.1)
+        assert first.messages.empty(), "Retired button reached an overlapping, permitted topic"
+
+        status, menu = await post(endpoint, request, headers[0])
+        assert status == 200 and menu["type"] == "menu"
+        log_url = f"{endpoint}/{menu['flow_id']}"
+        status, result = await post(log_url, {"next_step_id": "protocol"}, headers[0])
+        assert status == 200 and result["reason"] == "protocol"
+        assert old_open in result["description_placeholders"]["report"]
+        assert hass.states.get(old_open) is None
 
         target, _ = await preview()
         assert (await post(target, {"confirm": True}, headers[0]))[1]["reason"] == "unchanged"
 
+    first.close()
+    first.connect(A + "/set/#")
     publish_migration_discovery(first, second)
     await asyncio.sleep(0.5)
     assert not hass.states.get(entity_a) and not hass.states.get(app)
@@ -238,7 +260,7 @@ async def migration_trial(hass, config, first, second, mqtt_entry, dev_a, dev_b,
     assert registry.async_get(entity_b).disabled_by is None
     assert first.messages.empty()
     print("PASS H1.3: live admin UI, denied roles, preview and stale plan, interrupted journal, reversible registry identity,"
-          " two devices, Assist, foreign/unknown preserved, repeated retained Discovery and no device commands")
+          " two devices, Assist, foreign/unknown preserved, MQTT reconnect, no device commands on overlapping topic")
 
 
 async def check(hass, config, first, second, observer):
