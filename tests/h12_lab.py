@@ -202,6 +202,7 @@ async def migration_trial(hass, config, first, second, mqtt_entry, dev_a, dev_b,
             return target
 
         previous_data = [dict(device.entry.data) for device in (dev_a, dev_b)]
+        transfer = {}
         for device in (dev_a, dev_b):
             target = await pairing_step(device.entry, "generate_key")
             before = dict(device.entry.data)
@@ -209,12 +210,14 @@ async def migration_trial(hass, config, first, second, mqtt_entry, dev_a, dev_b,
             assert (await post(target, {"confirm": False}, headers[0]))[1]["type"] == "form"
             assert device.entry.data == before
             code, result = await post(target, {"confirm": True}, headers[0])
-            assert code == 200 and result["reason"] == "pairing_generated"
+            assert code == 200 and result["step_id"] == "transfer_key"
+            transfer[device.prefix] = target
             assert result["description_placeholders"]["key"] == device.entry.data["announcement_key"]
             assert len(bytes.fromhex(device.entry.data["announcement_key"])) == 32
 
         assert dev_a.entry.data["announcement_key"] != dev_b.entry.data["announcement_key"]
-        target = await pairing_step(dev_a.entry, "test_key")
+        target = transfer[A]
+        assert (await post(target, {"confirm": True}, headers[1]))[0] == 401
         async with asyncio.TaskGroup() as group:
             attempt = group.create_task(post(target, {"confirm": True}, headers[0]))
             await until(lambda: not first.messages.empty())

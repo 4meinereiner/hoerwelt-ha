@@ -40,7 +40,9 @@ def snapshot(hass):
 async def stage(config, mode):
     current = json.loads((config / "custom_components/hoerwelt/manifest.json").read_text())
     candidate = Path("/project/custom_components/hoerwelt/manifest.json")
-    assert current["version"] == (json.loads(candidate.read_text())["version"] if mode == "update" else "0.3.1")
+    expected_version = {"seed": "0.3.1", "restore": "0.3.1", "intermediate": "0.3.2",
+                        "update": json.loads(candidate.read_text())["version"]}
+    assert current["version"] == expected_version[mode]
     clients = (Client("player_a", "HW_LAB_A"), Client("player_b", "HW_LAB_B"))
     hass = HomeAssistant(str(config))
     loader.async_setup(hass)
@@ -87,7 +89,7 @@ async def stage(config, mode):
                     assert actual[prefix]["entities"].get(unique) == row, (prefix, unique)
         for entry in hass.config_entries.async_entries("hoerwelt"):
             prefix = entry.data["prefix"]
-            if mode == "update":
+            if mode in {"intermediate", "update"}:
                 assert entry.minor_version == 2
                 assert entry.data.get("announcement_key") == KEYS[prefix]
                 assert "announcement_key" not in entry.options
@@ -116,6 +118,16 @@ def sequence(root):
     shutil.rmtree(component)
     shutil.copytree("/project/custom_components/hoerwelt", component, ignore=shutil.ignore_patterns("__pycache__"))
     boot("update")
+    intermediate = Path("/intermediate")
+    if intermediate.is_dir():
+        shutil.rmtree(config)
+        shutil.copytree(root / "backup", config)
+        shutil.rmtree(component)
+        shutil.copytree(intermediate, component, ignore=shutil.ignore_patterns("__pycache__"))
+        boot("intermediate")
+        shutil.rmtree(component)
+        shutil.copytree("/project/custom_components/hoerwelt", component, ignore=shutil.ignore_patterns("__pycache__"))
+        boot("update")
     shutil.rmtree(config)
     shutil.copytree(root / "backup", config)
     boot("restore")

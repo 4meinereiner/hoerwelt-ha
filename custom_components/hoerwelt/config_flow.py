@@ -97,6 +97,7 @@ class LegacyMigrationFlow(config_entries.OptionsFlow):
 
     def __init__(self):
         self._approved = None
+        self._new_key = None
 
     async def async_step_init(self, user_input=None):
         entry = self.config_entry
@@ -136,9 +137,22 @@ class LegacyMigrationFlow(config_entries.OptionsFlow):
     async def async_step_generate_key(self, user_input=None):
         if user_input is None or user_input.get("confirm") is not True:
             return self._confirmation("generate_key")
-        key = token_hex(32)
-        self._save_key(key)
-        return self.async_abort(reason="pairing_generated", description_placeholders={"key": key})
+        self._new_key = token_hex(32)
+        self._save_key(self._new_key)
+        return await self.async_step_transfer_key()
+
+    async def async_step_transfer_key(self, user_input=None):
+        key = self._new_key
+        if key is None or announcement_key(self.hass, self.config_entry) != key:
+            return self.async_abort(reason="pairing_no_reply")
+        if user_input is not None and user_input.get("confirm") is True:
+            self._new_key = None
+            return await self.async_step_test_key(user_input)
+        return self.async_show_form(
+            step_id="transfer_key", last_step=True,
+            data_schema=probatio.Schema({probatio.Required("confirm", default=False): bool}),
+            description_placeholders={"key": key},
+        )
 
     async def async_step_test_key(self, user_input=None):
         entry = self.config_entry

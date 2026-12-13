@@ -2,7 +2,7 @@
 
 1. Öffne in einer geschützten Home-Assistant-Verbindung **Einstellungen → Geräte & Dienste → Hörwelt → das gewünschte Gerät → Konfigurieren → Durchsagen einrichten**.
 2. Wähle **Schlüssel erzeugen oder erneuern** und bestätige. Gib den einmalig angezeigten Schlüssel am selben Gerät unter **Elternmodus → Eltern-Durchsagen** ein und speichere ihn.
-3. Öffne erneut **Durchsagen einrichten → Mit Testdurchsage prüfen**. Der Assistent überprüft die Signatur der Antwort. Prüfe durch Zuhören, ob die Ansage ausgegeben wird.
+3. Bestätige im selben Assistenten **Schlüssel gespeichert, Testdurchsage starten**. Der Assistent überprüft die Signatur der Antwort. Prüfe durch Zuhören, ob die Ansage ausgegeben wird.
 
 Für die signierte Kopplungsbestätigung ist Android-VersionCode 73 erforderlich. Bereits eingerichtete Durchsagen funktionieren mit ihrem bisherigen Schlüssel weiter. Der Status zeigt die letzte erfolgreiche Bestätigung des aktuellen Home-Assistant-Schlüssels. Er ist keine laufende Erreichbarkeitsprüfung.
 

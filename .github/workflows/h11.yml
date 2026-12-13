@@ -60,11 +60,16 @@ jobs:
           ref: 00e62738f5ceba5525f1d8ef59ea6fb11fb63b65
           path: .upgrade-baseline
           persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9c4010ec444e3ddd8c8b983cc837f36efbfbd4fc
+          path: .upgrade-intermediate
+          persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y mosquitto mosquitto-clients
       - name: Run isolated TLS, ACL, HA permissions and lifecycle tests
         env:
           HA_SERIES: ${{ matrix.core }}
-        run: bash tests/run-h12-lab.sh "$HA_SERIES" "$PWD/.upgrade-baseline"
+        run: bash tests/run-h12-lab.sh "$HA_SERIES" "$PWD/.upgrade-baseline" "$PWD/.upgrade-intermediate"
   acceptance-package:
     if: github.event_name == 'push' && github.ref == 'refs/heads/security/h1.1'
     needs: [test, manifest, security-lint, broker-lab]

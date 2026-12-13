@@ -79,6 +79,13 @@
         "data": {
           "confirm": "Confirm"
         }
+      },
+      "transfer_key": {
+        "title": "Transfer the device key",
+        "description": "Enter and save the key in this device’s PIN-protected parent settings. Then confirm to play the test announcement.\n\n`{key}`",
+        "data": {
+          "confirm": "Key saved, play test announcement"
+        }
       }
     },
     "abort": {
@@ -88,7 +95,6 @@
       "unchanged": "There were no recognised controls to change. Check any unclear entries and the broker permissions separately.",
       "no_protocol": "No migration log exists for this device.",
       "protocol": "Saved original registry settings and last operation\n\n{report}",
-      "pairing_generated": "Copy this key once to the PIN-protected parent settings of this device. Then reopen the assistant and verify with a test announcement. `{key}`",
       "pairing_disabled": "No announcement key is configured in Home Assistant for this device.",
       "pairing_verified": "The current key was confirmed by a signed acknowledgement from the device. Listen for the test announcement to check audio playback.",
       "pairing_unverified": "A key is saved. Run the test announcement to verify it on the device.",

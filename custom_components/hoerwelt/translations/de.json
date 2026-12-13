@@ -79,6 +79,13 @@
         "data": {
           "confirm": "Bestätigen"
         }
+      },
+      "transfer_key": {
+        "title": "Schlüssel übertragen",
+        "description": "Übertrage den Schlüssel in den PIN-geschützten Elternmodus dieses Geräts und speichere ihn dort. Bestätige erst danach, um die Testdurchsage zu starten.\n\n`{key}`",
+        "data": {
+          "confirm": "Schlüssel gespeichert, Testdurchsage starten"
+        }
       }
     },
     "abort": {
@@ -88,7 +95,6 @@
       "unchanged": "Es waren keine erkannten Bedienelemente zu ändern. Prüfe unklare Entitäten und Broker-Rechte gesondert.",
       "no_protocol": "Für dieses Gerät gibt es noch kein Migrationsprotokoll.",
       "protocol": "Gesicherte Ausgangseinstellungen und letzter Lauf\n\n{report}",
-      "pairing_generated": "Übertrage diesen einmalig angezeigten Schlüssel in den PIN-geschützten Elternmodus dieses Geräts. Öffne danach den Assistenten erneut und starte die Testdurchsage. `{key}`",
       "pairing_disabled": "Für dieses Gerät ist in Home Assistant kein Durchsage-Schlüssel eingerichtet.",
       "pairing_verified": "Das Gerät hat den aktuellen Schlüssel mit einer signierten Antwort bestätigt. Höre auf die Testdurchsage, um die Wiedergabe zu prüfen.",
       "pairing_unverified": "Ein Schlüssel ist gespeichert. Starte die Testdurchsage, um ihn am Gerät zu prüfen.",
