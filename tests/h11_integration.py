@@ -209,6 +209,41 @@ async def test(config):
             await call("announce", pairing)
             signed = json.loads(broker.messages[-1][1])
             assert broker.messages[-1][0] == A + "/set/announcement/speak"
+
+            from custom_components.hoerwelt.announcement import pairing_proof, verify_pairing
+            assert pairing_proof(A, "0b" * 32, "0123456789abcdef" * 2) == (
+                "05ddff22b94fda091a8e380ecb6789b01b65ab238dff7d47c5eaf3dd3c4617e4"
+            )
+            original_publish = broker.publish
+
+            async def test_publish(hass, topic, payload, qos, retain, *, valid):
+                await original_publish(hass, topic, payload, qos, retain)
+                request = json.loads(payload)
+                status = {"id": request["id"], "status": "received"}
+                broker.send(A + "/announcement/status", status)
+                proof = pairing_proof(A, "aa" * 32, request["id"])
+                retained = SimpleNamespace(payload=json.dumps(dict(status, pairing_proof=proof)), retain=True)
+                for listener in broker.listeners[A + "/announcement/status"]:
+                    listener(retained)
+                broker.send(B + "/announcement/status", dict(status, pairing_proof=proof))
+                broker.send(A + "/announcement/status", dict(status, pairing_proof="00" * 32))
+                if valid:
+                    broker.send(A + "/announcement/status", dict(status, pairing_proof=proof))
+
+            async def pair_with_response(valid):
+                async def publish(hass, topic, payload, qos, retain):
+                    await test_publish(hass, topic, payload, qos, retain, valid=valid)
+                with patch.object(mqtt, "async_publish", new=publish):
+                    await verify_pairing(hass, A, "aa" * 32)
+
+            await pair_with_response(True)
+            try:
+                await asyncio.wait_for(pair_with_response(False), 0.1)
+            except TimeoutError:
+                pass
+            else:
+                raise AssertionError("An unsigned, retained or wrong-device response verified pairing")
+            print("PASS authenticated pairing response, rejected invalid acknowledgements")
             assert signed["text"] == "Test" and ("sig" in signed or "signature" in signed), signed
 
             # Reload and removal merely unsubscribe; no Android time change is sent.

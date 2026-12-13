@@ -74,15 +74,17 @@ jobs:
         with:
           persist-credentials: false
       - name: Package the checked integration for a test instance
+        id: candidate
         run: |
-          test "$(jq -er .version custom_components/hoerwelt/manifest.json)" = 0.3.2
+          version="$(jq -er .version custom_components/hoerwelt/manifest.json)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           mkdir acceptance
-          git archive --format=zip -o acceptance/hoerwelt-0.3.2-test.zip HEAD custom_components/hoerwelt
-          (cd acceptance && sha256sum hoerwelt-0.3.2-test.zip > SHA256SUMS)
+          git archive --format=zip -o "acceptance/hoerwelt-$version-test.zip" HEAD custom_components/hoerwelt
+          (cd acceptance && sha256sum "hoerwelt-$version-test.zip" > SHA256SUMS)
           printf '%s\n' "$GITHUB_SHA" > acceptance/COMMIT
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: hoerwelt-0.3.2-test
+          name: hoerwelt-${{ steps.candidate.outputs.version }}-test
           path: acceptance/
           if-no-files-found: error
           retention-days: 14

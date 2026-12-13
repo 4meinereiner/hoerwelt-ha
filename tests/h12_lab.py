@@ -192,6 +192,34 @@ async def migration_trial(hass, config, first, second, mqtt_entry, dev_a, dev_b,
         assert (await post(endpoint, request, {}))[0] == 401
         assert (await post(endpoint, request, headers[1]))[0] == 401
 
+        async def pairing_step(entry, step):
+            code, menu = await post(endpoint, {"handler": entry.entry_id}, headers[0])
+            assert code == 200
+            target = f"{endpoint}/{menu['flow_id']}"
+            assert (await post(target, {"next_step_id": "pairing"}, headers[0]))[1]["type"] == "menu"
+            assert (await post(target, {"next_step_id": step}, headers[0]))[1]["type"] == "form"
+            return target
+
+        previous_data = [dict(device.entry.data) for device in (dev_a, dev_b)]
+        for device in (dev_a, dev_b):
+            target = await pairing_step(device.entry, "generate_key")
+            before = dict(device.entry.data)
+            assert (await post(target, {"confirm": True}, headers[1]))[0] == 401
+            assert (await post(target, {"confirm": False}, headers[0]))[1]["type"] == "form"
+            assert device.entry.data == before
+            code, result = await post(target, {"confirm": True}, headers[0])
+            assert code == 200 and result["reason"] == "pairing_generated"
+            assert result["description_placeholders"]["key"] == device.entry.data["announcement_key"]
+            assert len(bytes.fromhex(device.entry.data["announcement_key"])) == 32
+
+        assert dev_a.entry.data["announcement_key"] != dev_b.entry.data["announcement_key"]
+        target = await pairing_step(dev_b.entry, "revoke_key")
+        assert (await post(target, {"confirm": True}, headers[0]))[1]["reason"] == "pairing_revoked"
+        assert dev_b.entry.data["announcement_key"] is None
+        for device, previous in zip((dev_a, dev_b), previous_data, strict=True):
+            hass.config_entries.async_update_entry(device.entry, data=previous)
+        print("PASS administrator-only key generation, per-device isolation and revocation")
+
         async def preview():
             code, menu = await post(endpoint, request, headers[0])
             assert code == 200 and menu["type"] == "menu", (code, menu)

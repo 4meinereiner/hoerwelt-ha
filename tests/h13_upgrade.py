@@ -1,4 +1,4 @@
-"""Boot released 0.3.1, update to 0.3.2, then restore the cold backup."""
+"""Boot released 0.3.1, update to the candidate, then restore the cold backup."""
 
 import asyncio
 import json
@@ -39,7 +39,8 @@ def snapshot(hass):
 
 async def stage(config, mode):
     current = json.loads((config / "custom_components/hoerwelt/manifest.json").read_text())
-    assert current["version"] == ("0.3.2" if mode == "update" else "0.3.1")
+    candidate = Path("/project/custom_components/hoerwelt/manifest.json")
+    assert current["version"] == (json.loads(candidate.read_text())["version"] if mode == "update" else "0.3.1")
     clients = (Client("player_a", "HW_LAB_A"), Client("player_b", "HW_LAB_B"))
     hass = HomeAssistant(str(config))
     loader.async_setup(hass)

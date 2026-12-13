@@ -36,10 +36,11 @@
   "options": {
     "step": {
       "init": {
-        "title": "Legacy MQTT migration",
+        "title": "Hörwelt options",
         "menu_options": {
           "preview": "Review legacy entities",
-          "protocol": "Read migration log"
+          "protocol": "Read migration log",
+          "pairing": "Set up announcements"
         }
       },
       "preview": {
@@ -47,6 +48,36 @@
         "description": "{report}\n\nConfirmed changes disable recognised legacy controls and remove their exposure. Device rules, broker settings and references stay as configured. Review unclear entries and broker/discovery permissions before using this setup.",
         "data": {
           "confirm": "Disable the listed legacy controls for this device"
+        }
+      },
+      "pairing": {
+        "title": "Set up announcements",
+        "menu_options": {
+          "pairing_status": "Show pairing status",
+          "generate_key": "Generate or replace key",
+          "test_key": "Verify with a test announcement",
+          "revoke_key": "Remove key from Home Assistant"
+        }
+      },
+      "generate_key": {
+        "title": "Generate or replace device key",
+        "description": "This replaces the Home Assistant key immediately. Copy the new key to this device in its PIN-protected parent settings. Use a protected Home Assistant connection.",
+        "data": {
+          "confirm": "Confirm"
+        }
+      },
+      "test_key": {
+        "title": "Verify pairing",
+        "description": "Hörwelt will play a short announcement at 25% volume. VersionCode 73 or later is required for authenticated confirmation.",
+        "data": {
+          "confirm": "Confirm"
+        }
+      },
+      "revoke_key": {
+        "title": "Remove Home Assistant key",
+        "description": "Remove the key in the device's PIN-protected parent settings first. Otherwise the device can still accept commands signed with that key.",
+        "data": {
+          "confirm": "Confirm"
         }
       }
     },
@@ -56,7 +87,13 @@
       "stale": "The registry changed after the review. Reopen the assistant and check the new proposal.",
       "unchanged": "There were no recognised controls to change. Check any unclear entries and the broker permissions separately.",
       "no_protocol": "No migration log exists for this device.",
-      "protocol": "Saved original registry settings and last operation\n\n{report}"
+      "protocol": "Saved original registry settings and last operation\n\n{report}",
+      "pairing_generated": "Copy this key once to the PIN-protected parent settings of this device. Then reopen the assistant and verify with a test announcement. `{key}`",
+      "pairing_disabled": "No announcement key is configured in Home Assistant for this device.",
+      "pairing_verified": "The current key was confirmed by a signed acknowledgement from the device. Listen for the test announcement to check audio playback.",
+      "pairing_unverified": "A key is saved. Run the test announcement to verify it on the device.",
+      "pairing_no_reply": "No signed acknowledgement. Check MQTT, the app version and whether both sides use the same key.",
+      "pairing_revoked": "The Home Assistant key was removed. Remove it in the device's parent settings if this is still pending."
     }
   }
 }
