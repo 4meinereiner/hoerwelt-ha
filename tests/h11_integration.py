@@ -174,10 +174,24 @@ async def test(config):
             targets = {topic for topic, data in broker.messages if json.loads(data)["value"] == "15"}
             assert targets == {A + "/set/policy", B + "/set/policy"}
 
-            flow = await hass.config_entries.options.async_init(first.entry.entry_id)
-            assert flow["step_id"] == "init"
+            from custom_components.hoerwelt import async_migrate_entry
+            from custom_components.hoerwelt.protocol import decode
+            assert decode("[" * 15000 + "]" * 15000) == {}
+            assert decode(" " * 33000) == {}
+            assert decode('{"online":true}') == {"online": True}
+            from custom_components.hoerwelt.diagnostics import async_get_config_entry_diagnostics
+            hass.config_entries.async_update_entry(first.entry, minor_version=1,
+                                                   options={"announcement_key": "bb" * 32})
+            assert await async_migrate_entry(hass, first.entry)
+            assert first.entry.data["announcement_key"] == "bb" * 32
+            assert "announcement_key" not in first.entry.options
+            await hass.async_block_till_done()
+            first = hass.data["hoerwelt_h11"][first.entry.entry_id]
+            flow = await hass.config_entries.flow.async_init("hoerwelt", context={
+                "source": "reconfigure", "entry_id": first.entry.entry_id})
+            assert flow["step_id"] == "reconfigure"
             old_id = first.player.entity_id
-            await hass.config_entries.options.async_configure(flow["flow_id"], {"announcement_key": "aa" * 32})
+            await hass.config_entries.flow.async_configure(flow["flow_id"], {"announcement_key": "aa" * 32})
             await hass.async_block_till_done()
             first = hass.data["hoerwelt_h11"][first.entry.entry_id]
             broker.live(A)
@@ -185,11 +199,51 @@ async def test(config):
             assert first.player.entity_id == old_id
             assert first.drafts["bonus"] == 15
             assert first.drafts["quick_1"] == "Ein vertrauter Familien-Schnelltext."
+            report = await async_get_config_entry_diagnostics(hass, first.entry)
+            assert report == {"mqtt_online": True, "announcement_configured": True}
+            assert first.entry.data["announcement_key"] == "aa" * 32
+            first.player.async_set_context(restricted)
+            await rejects(first.player.async_play_media("music", "https://example.invalid/audio"))
             pairing = {"entity_id": [first.player.entity_id], "text": "Test"}
             await rejects(call("announce", pairing, restricted))
             await call("announce", pairing)
             signed = json.loads(broker.messages[-1][1])
             assert broker.messages[-1][0] == A + "/set/announcement/speak"
+
+            from custom_components.hoerwelt.announcement import pairing_proof, verify_pairing
+            assert pairing_proof(A, "0b" * 32, "0123456789abcdef" * 2) == (
+                "05ddff22b94fda091a8e380ecb6789b01b65ab238dff7d47c5eaf3dd3c4617e4"
+            )
+            original_publish = broker.publish
+
+            async def test_publish(hass, topic, payload, qos, retain, *, valid):
+                await original_publish(hass, topic, payload, qos, retain)
+                request = json.loads(payload)
+                status = {"id": request["id"], "status": "received"}
+                broker.send(A + "/announcement/status", status)
+                proof = pairing_proof(A, "aa" * 32, request["id"])
+                retained = SimpleNamespace(payload=json.dumps(dict(status, pairing_proof=proof)), retain=True)
+                for listener in broker.listeners[A + "/announcement/status"]:
+                    listener(retained)
+                broker.send(B + "/announcement/status", dict(status, pairing_proof=proof))
+                broker.send(A + "/announcement/status", dict(status, pairing_proof="00" * 32))
+                if valid:
+                    broker.send(A + "/announcement/status", dict(status, pairing_proof=proof))
+
+            async def pair_with_response(valid):
+                async def publish(hass, topic, payload, qos, retain):
+                    await test_publish(hass, topic, payload, qos, retain, valid=valid)
+                with patch.object(mqtt, "async_publish", new=publish):
+                    await verify_pairing(hass, A, "aa" * 32)
+
+            await pair_with_response(True)
+            try:
+                await asyncio.wait_for(pair_with_response(False), 0.1)
+            except TimeoutError:
+                pass
+            else:
+                raise AssertionError("An unsigned, retained or wrong-device response verified pairing")
+            print("PASS authenticated pairing response, rejected invalid acknowledgements")
             assert signed["text"] == "Test" and ("sig" in signed or "signature" in signed), signed
 
             # Reload and removal merely unsubscribe; no Android time change is sent.

@@ -27,6 +27,13 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(protocol.decode("[]"), {})
         self.assertEqual(protocol.decode("broken"), {})
 
+    def test_ambiguous_or_non_finite_json_is_ignored(self):
+        for bad in ('{"revision":1,"revision":2}', '{"value":NaN}', '{"value":Infinity}'):
+            with self.subTest(payload=bad):
+                self.assertEqual(protocol.decode(bad), {})
+        self.assertEqual(protocol.decode('{"revision":1,"values":[1,2]}'),
+                         {"revision": 1, "values": [1, 2]})
+
 
 if __name__ == "__main__":
     unittest.main()

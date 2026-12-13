@@ -1,7 +1,6 @@
-# Hörwelt H1.1 · 0.3.1
+# Hörwelt 0.3.4 RC1
 
-- Marketplace-Update (HACS-kompatibles Repositoryformat) für die bestehende Hörwelt-Integration. Die Geräteeinrichtung und die Durchsagen-Kopplung laufen über die Home-Assistant-Oberfläche.
-- Automatische MQTT-Geräteauswahl, neun native Dashboard-Ansichten per einmaligem Import, gesicherte Elternaktionen und vorhandene Phase-E-Signierung.
-- Übernommene Schnelltexte und letzte Formularwerte bleiben beim sofortigen Neuladen gespeichert.
-- Android-Code 66 erforderlich. Bestehende Android-Zeitregeln laufen offline weiter.
-- [Einrichtung, Update und Einschränkungen](README.md)
+- Eltern-Durchsagen über einen lokalen QR-Code mit Android VersionCode 74 koppeln. Die manuelle Eingabe und die signierte Testdurchsage bleiben verfügbar.
+- Bestehende Geräteschlüssel und die bestehende Integration weiterverwenden. Die QR-Kopplung ist eine Option für neue oder ausdrücklich erneuerte Schlüssel.
+- Installation über HACS. Vorabversionen einblenden, Hörwelt erneut herunterladen, `v0.3.4-rc.1` auswählen und Home Assistant neu starten. [HACS-Vorabversionen](docs/hacs-vorabversionen.md)
+- Die praktische Abnahme des Scanners und der Aktualisierung auf Samsung A14 und A15 steht aus.

@@ -14,20 +14,10 @@
           "name": "Gerätename",
           "prefix": "MQTT-Gerätepräfix"
         }
-      }
-    },
-    "error": {
-      "invalid_prefix": "Gib ein gültiges Hörwelt-MQTT-Präfix ein."
-    },
-    "abort": {
-      "already_configured": "Dieses Hörwelt-Gerät ist bereits eingerichtet."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
+      },
+      "reconfigure": {
         "title": "Durchsagen koppeln",
-        "description": "Schlüssel aus dem PIN-geschützten Elternmodus eingeben. Leer lassen, um die gespeicherte Kopplung zu behalten. Der gespeicherte Schlüssel wird hier nie angezeigt.",
+        "description": "Gib für die manuelle Kopplung denselben Schlüssel wie auf dem Android-Gerät ein. Ein leeres Feld behält den bisherigen Schlüssel. Einen neuen Schlüssel erzeugst du unter Konfigurieren → Durchsagen einrichten.",
         "data": {
           "announcement_key": "Neuer Durchsageschlüssel",
           "clear_key": "Gespeicherten Schlüssel entfernen"
@@ -35,7 +25,83 @@
       }
     },
     "error": {
-      "invalid_key": "Gib die 64 Hexadezimalzeichen vom Gerät ein."
+      "invalid_prefix": "Gib ein gültiges Hörwelt-MQTT-Präfix ein.",
+      "invalid_key": "Gib 64 kleingeschriebene Hexadezimalzeichen ein."
+    },
+    "abort": {
+      "already_configured": "Dieses Hörwelt-Gerät ist bereits eingerichtet.",
+      "reconfigure_successful": "Durchsagen-Konfiguration gespeichert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Hörwelt-Einstellungen",
+        "menu_options": {
+          "preview": "Altbestand prüfen",
+          "protocol": "Migrationsprotokoll ansehen",
+          "pairing": "Durchsagen einrichten"
+        }
+      },
+      "preview": {
+        "title": "Altbestand prüfen",
+        "description": "{report}\n\nDie Bestätigung deaktiviert die erkannten alten Bedienelemente und entzieht ihre Assist-Freigaben. Prüfe unklare Entitäten, Verweise und Broker-Berechtigungen vor der Nutzung.",
+        "data": {
+          "confirm": "Die aufgeführten alten Bedienelemente dieses Geräts deaktivieren"
+        }
+      },
+      "pairing": {
+        "title": "Durchsagen einrichten",
+        "menu_options": {
+          "pairing_status": "Kopplungsstatus anzeigen",
+          "generate_key": "Schlüssel erzeugen oder erneuern",
+          "test_key": "Mit Testdurchsage prüfen",
+          "revoke_key": "Schlüssel aus Home Assistant entfernen"
+        }
+      },
+      "generate_key": {
+        "title": "Geräteschlüssel erzeugen oder erneuern",
+        "description": "Der Schlüssel in Home Assistant wird sofort ersetzt. Übertrage den neuen Schlüssel in den PIN-geschützten Elternmodus dieses Geräts. Nutze eine geschützte Home-Assistant-Verbindung.",
+        "data": {
+          "confirm": "Bestätigen"
+        }
+      },
+      "test_key": {
+        "title": "Kopplung prüfen",
+        "description": "Hörwelt gibt eine kurze Durchsage mit 25 % Lautstärke aus. Für die signierte Bestätigung ist mindestens Android-VersionCode 73 erforderlich.",
+        "data": {
+          "confirm": "Bestätigen"
+        }
+      },
+      "revoke_key": {
+        "title": "Home-Assistant-Schlüssel entfernen",
+        "description": "Entferne den Schlüssel zuerst im PIN-geschützten Elternmodus des Geräts. Solange er dort gespeichert ist, kann das Gerät damit signierte Befehle annehmen.",
+        "data": {
+          "confirm": "Bestätigen"
+        }
+      },
+      "transfer_key": {
+        "title": "Schlüssel übertragen",
+        "description": "Scanne den QR-Code im PIN-geschützten Elternbereich unter „Durchsagen“. Alternativ gib dort den Schlüssel manuell ein. Der QR-Code enthält den vertraulichen Geräteschlüssel. Bestätige erst nach dem Speichern, um die Testdurchsage zu starten.\n\n`{key}`",
+        "data": {
+          "confirm": "Schlüssel gespeichert, Testdurchsage starten",
+          "pairing_qr": "QR-Code für dieses Gerät"
+        }
+      }
+    },
+    "abort": {
+      "completed": "Die ausgewählten Bedienelemente sind deaktiviert. Prüfe noch Broker, Discovery und Verweise.",
+      "incomplete": "Migration unvollständig. Sieh ins Protokoll und starte nach Klärung eine neue Vorschau.",
+      "stale": "Der Bestand hat sich seit der Vorschau geändert. Öffne den Assistenten erneut und prüfe den neuen Vorschlag.",
+      "unchanged": "Es waren keine erkannten Bedienelemente zu ändern. Prüfe unklare Entitäten und Broker-Rechte gesondert.",
+      "no_protocol": "Für dieses Gerät gibt es noch kein Migrationsprotokoll.",
+      "protocol": "Gesicherte Ausgangseinstellungen und letzter Lauf\n\n{report}",
+      "pairing_disabled": "Für dieses Gerät ist in Home Assistant kein Durchsage-Schlüssel eingerichtet.",
+      "pairing_verified": "Das Gerät hat den aktuellen Schlüssel mit einer signierten Antwort bestätigt. Höre auf die Testdurchsage, um die Wiedergabe zu prüfen.",
+      "pairing_unverified": "Ein Schlüssel ist gespeichert. Starte die Testdurchsage, um ihn am Gerät zu prüfen.",
+      "pairing_no_reply": "Keine signierte Bestätigung. Für die Prüfung ist Android-VersionCode 73 oder neuer erforderlich. Prüfe, ob der Schlüssel auf beiden Seiten übereinstimmt.",
+      "pairing_revoked": "Der Schlüssel in Home Assistant wurde entfernt. Entferne ihn auch im Elternmodus des Geräts, falls das noch aussteht.",
+      "pairing_offline": "Das Gerät wird aktuell nicht als erreichbar gemeldet. Prüfe seine MQTT-Verbindung und starte die Prüfung erneut."
     }
   }
 }

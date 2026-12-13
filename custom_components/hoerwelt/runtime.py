@@ -14,6 +14,7 @@ from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
+from .discovery import shared_device_info
 from .protocol import decode, device_id, number
 
 DOMAIN = "hoerwelt"
@@ -33,9 +34,16 @@ NOTICES = {
 }
 
 
+def announcement_key(hass, entry):
+    """Use legacy YAML only until a key has been explicitly configured or cleared."""
+    if "announcement_key" in entry.data:
+        return entry.data["announcement_key"]
+    return hass.data.get(DOMAIN + "_announcement_keys", {}).get(entry.data["prefix"])
+
+
 async def require_parent(hass, context):
     user = await hass.auth.async_get_user(context.user_id) if context and context.user_id else None
-    if user is None or not user.is_admin:
+    if user is None or not user.is_active or not user.is_admin:
         raise Unauthorized()
 
 
@@ -61,6 +69,7 @@ class Device:
         self.entry = entry
         self.prefix = entry.data["prefix"]
         self.ident = device_id(self.prefix)
+        self.device_info = shared_device_info(hass, self.ident, entry.title)
         self.store = Store(hass, 1, f"hoerwelt.h11.{self.ident}")
         self.drafts = {}
         self.baseline = None
@@ -131,7 +140,12 @@ class Device:
 
     @callback
     def expire(self, _now):
-        self.changed()
+        expired = [scope for scope, received in self.received.items()
+                   if time() - received > (90 if scope == "diag" else 30)]
+        for scope in expired:
+            self.received.pop(scope)
+        if expired:
+            self.changed()
 
     def get(self, scope):
         if not self.online or time() - self.received.get(scope, 0) > (90 if scope == "diag" else 30):
@@ -142,9 +156,10 @@ class Device:
         before = self.get(scope)
         self.states[scope] = data
         self.received[scope] = time()
-        self.changed()
-        if before and self.online:
-            self.notice(scope, before, data)
+        if data != before:
+            self.changed()
+            if before and self.online:
+                self.notice(scope, before, data)
 
     @callback
     def availability(self, message):
@@ -175,18 +190,18 @@ class Device:
 
     @callback
     def hearing(self, message):
-        if not message.retain:
-            self.update("device", decode(message.payload))
+        if not message.retain and (data := decode(message.payload)):
+            self.update("device", data)
 
     @callback
     def screen(self, message):
-        if not message.retain:
-            self.update("screen", decode(message.payload))
+        if not message.retain and (data := decode(message.payload)):
+            self.update("screen", data)
 
     @callback
     def teams(self, message):
-        if not message.retain:
-            self.update("teams", decode(message.payload))
+        if not message.retain and (data := decode(message.payload)):
+            self.update("teams", data)
 
     @callback
     def app(self, message):
@@ -263,7 +278,8 @@ class Device:
             elif key.endswith("_low"):
                 triggered = before > int(self.drafts.get("warn", 3)) * 60 >= after > 0
             elif key.endswith("_done"):
-                triggered = before > 0 == after and "daily_limit" in (new.get("block_reasons") or [])
+                reasons = new.get("block_reasons")
+                triggered = before > 0 == after and isinstance(reasons, list) and "daily_limit" in reasons
             elif key == "bonus":
                 triggered = after > before and old.get("day") == day
             else:
@@ -271,6 +287,10 @@ class Device:
             if triggered:
                 self.last_notice[key] = day
                 self.save()
-                self.hass.async_create_task(self.player.async_announce(
-                    self.drafts.get("message_" + key) or label + ".",
-                    int(self.drafts.get("announce_volume", 60)), False))
+                self.entry.async_create_background_task(
+                    self.hass,
+                    self.player.async_announce(
+                        self.drafts.get("message_" + key) or label + ".",
+                        int(self.drafts.get("announce_volume", 60)), False),
+                    "Hörwelt automatic announcement",
+                )

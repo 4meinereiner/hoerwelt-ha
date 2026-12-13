@@ -12,6 +12,7 @@ from homeassistant.util import dt as dt_util
 
 from .announcement import STATES as ANNOUNCEMENT_STATES, signed_order
 from .protocol import can_dispatch, decode, device_id, number, seconds
+from .runtime import announcement_key, require_parent
 
 FEATURES = {
     "play": MediaPlayerEntityFeature.PLAY,
@@ -31,8 +32,14 @@ STATES = {
 }
 
 
+PARALLEL_UPDATES = 0
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
-    player = HoerweltPlayer(entry.data["prefix"], entry.title, entry.options.get("announcement_key"))
+    player = HoerweltPlayer(
+        entry.data["prefix"], entry.title, announcement_key(hass, entry),
+        device_info=entry.runtime_data.device_info,
+    )
     entry.runtime_data.player = player
     async_add_entities([player])
 
@@ -42,12 +49,14 @@ class HoerweltPlayer(MediaPlayerEntity):
     _attr_has_entity_name = True
     _attr_name = "Mediaplayer"
 
-    def __init__(self, prefix, name, announcement_key=None):
+    def __init__(self, prefix, name, announcement_key=None, *, device_info=None):
         self._prefix = prefix
         self._announcement_key = announcement_key
         identifier = device_id(prefix)
         self._attr_unique_id = f"hoerwelt_{identifier}_player"
-        self._attr_device_info = DeviceInfo(identifiers={("mqtt", f"freekiosk_{identifier}")}, default_name=name)
+        self._attr_device_info = device_info or DeviceInfo(
+            identifiers={("mqtt", f"freekiosk_{identifier}")}, name=name
+        )
         self._online = False
         self._snapshot = {}
         self._volume = None
@@ -155,6 +164,8 @@ class HoerweltPlayer(MediaPlayerEntity):
 
     @callback
     def _player_state(self, message):
+        if message.retain:
+            return
         data = decode(message.payload)
         if not self._online or not isinstance(data.get("playback"), str):
             return
@@ -219,13 +230,16 @@ class HoerweltPlayer(MediaPlayerEntity):
 
     @callback
     def _audio_status(self, message):
+        if message.retain:
+            return
         data = decode(message.payload)
         if data.get("action") == "audioPlay":
             self._network_playing = data.get("status") == "started"
             self.async_write_ha_state()
 
     async def async_play_media(self, media_type, media_id, **kwargs):
-        """HA-generated TTS URLs and ordinary audio share the normal Android budget."""
+        """Only parents can send URLs that an Android device will fetch."""
+        await require_parent(self.hass, self._context)
         if not self.available or not self._network_audio or self._snapshot.get("allow_control") is not True:
             raise HomeAssistantError("Hörwelt network audio is unavailable")
         if media_type not in ("music", "audio", "url") and not str(media_type).startswith("audio/"):
@@ -259,6 +273,8 @@ class HoerweltPlayer(MediaPlayerEntity):
 
     @callback
     def _announcement_status(self, message):
+        if message.retain:
+            return
         data = decode(message.payload)
         status = data.get("status")
         if not self._job or data.get("id") != self._job["id"] or not isinstance(status, str) or status not in ANNOUNCEMENT_STATES:
@@ -280,7 +296,7 @@ class HoerweltPlayer(MediaPlayerEntity):
             self._job = {"id": None, "status": "failed", "error": "offline"}
             self.async_write_ha_state()
             raise HomeAssistantError("Hörwelt is offline")
-        key = self._announcement_key or self.hass.data.get("hoerwelt_announcement_keys", {}).get(self._prefix)
+        key = self._announcement_key
         try:
             order = signed_order(self._prefix, action, key, **data)
         except ValueError as exc:

@@ -14,20 +14,10 @@
           "name": "Name",
           "prefix": "Device MQTT prefix"
         }
-      }
-    },
-    "error": {
-      "invalid_prefix": "Enter a valid Hörwelt MQTT device prefix."
-    },
-    "abort": {
-      "already_configured": "This Hörwelt is already configured."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
+      },
+      "reconfigure": {
         "title": "Announcement pairing",
-        "description": "Enter the key shown in the PIN-protected parent mode. Leave blank to keep it. The saved key is never displayed here.",
+        "description": "For manual pairing, enter the same key as on the Android device. Leave blank to keep the current key. To generate a new key, open Configure → Set up announcements.",
         "data": {
           "announcement_key": "New announcement key",
           "clear_key": "Remove stored key"
@@ -35,7 +25,83 @@
       }
     },
     "error": {
-      "invalid_key": "Enter the 64 hexadecimal characters shown on the device."
+      "invalid_prefix": "Enter a valid Hörwelt MQTT device prefix.",
+      "invalid_key": "Enter 64 lowercase hexadecimal characters."
+    },
+    "abort": {
+      "already_configured": "This Hörwelt is already configured.",
+      "reconfigure_successful": "Announcement configuration saved."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Hörwelt options",
+        "menu_options": {
+          "preview": "Review legacy entities",
+          "protocol": "Read migration log",
+          "pairing": "Set up announcements"
+        }
+      },
+      "preview": {
+        "title": "Review legacy entities",
+        "description": "{report}\n\nConfirmed changes disable recognised legacy controls and remove their exposure. Device rules, broker settings and references stay as configured. Review unclear entries and broker/discovery permissions before using this setup.",
+        "data": {
+          "confirm": "Disable the listed legacy controls for this device"
+        }
+      },
+      "pairing": {
+        "title": "Set up announcements",
+        "menu_options": {
+          "pairing_status": "Show pairing status",
+          "generate_key": "Generate or replace key",
+          "test_key": "Verify with a test announcement",
+          "revoke_key": "Remove key from Home Assistant"
+        }
+      },
+      "generate_key": {
+        "title": "Generate or replace device key",
+        "description": "This replaces the Home Assistant key immediately. Copy the new key to this device in its PIN-protected parent settings. Use a protected Home Assistant connection.",
+        "data": {
+          "confirm": "Confirm"
+        }
+      },
+      "test_key": {
+        "title": "Verify pairing",
+        "description": "Hörwelt will play a short announcement at 25% volume. VersionCode 73 or later is required for authenticated confirmation.",
+        "data": {
+          "confirm": "Confirm"
+        }
+      },
+      "revoke_key": {
+        "title": "Remove Home Assistant key",
+        "description": "Remove the key in the device's PIN-protected parent settings first. Otherwise the device can still accept commands signed with that key.",
+        "data": {
+          "confirm": "Confirm"
+        }
+      },
+      "transfer_key": {
+        "title": "Transfer the device key",
+        "description": "Scan the QR code from Announcements in PIN-protected parent settings. You can also enter the key manually. The QR code contains the confidential device key. Confirm after saving to play the test announcement.\n\n`{key}`",
+        "data": {
+          "confirm": "Key saved, play test announcement",
+          "pairing_qr": "QR code for this device"
+        }
+      }
+    },
+    "abort": {
+      "completed": "The selected controls are disabled. Finish the broker, Discovery and dependency checks before relying on the migration.",
+      "incomplete": "Migration incomplete. Review the log and start a fresh review after correcting the open items.",
+      "stale": "The registry changed after the review. Reopen the assistant and check the new proposal.",
+      "unchanged": "There were no recognised controls to change. Check any unclear entries and the broker permissions separately.",
+      "no_protocol": "No migration log exists for this device.",
+      "protocol": "Saved original registry settings and last operation\n\n{report}",
+      "pairing_disabled": "No announcement key is configured in Home Assistant for this device.",
+      "pairing_verified": "The current key was confirmed by a signed acknowledgement from the device. Listen for the test announcement to check audio playback.",
+      "pairing_unverified": "A key is saved. Run the test announcement to verify it on the device.",
+      "pairing_no_reply": "No signed response. Verification requires Android VersionCode 73 or later. Check that both sides use the same key.",
+      "pairing_revoked": "The Home Assistant key was removed. Remove it in the device's parent settings if this is still pending.",
+      "pairing_offline": "The device is currently reported offline. Check its MQTT connection and retry."
     }
   }
 }

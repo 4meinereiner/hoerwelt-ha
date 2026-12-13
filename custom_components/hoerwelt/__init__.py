@@ -42,7 +42,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         device.stop()
         hass.data[DOMAIN + "_h11"].pop(entry.entry_id, None)
         raise
-    entry.async_on_unload(entry.add_update_listener(_reload))
     return True
 
 
@@ -55,5 +54,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-async def _reload(hass, entry):
-    await hass.config_entries.async_reload(entry.entry_id)
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Preserve device, entity and key identity while moving the credential."""
+    if entry.version != 1 or entry.minor_version > 2:
+        return False
+    if entry.minor_version < 2:
+        data, options = dict(entry.data), dict(entry.options)
+        old = options.pop("announcement_key", None)
+        if isinstance(old, str) and KEY.fullmatch(old):
+            data.setdefault("announcement_key", old)
+        hass.config_entries.async_update_entry(entry, data=data, options=options, minor_version=2)
+    return True

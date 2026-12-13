@@ -7,10 +7,9 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.text import TextEntity
-from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.entity import Entity, EntityCategory
 
-from .runtime import DOMAIN, NOTICES, require_parent
+from .runtime import DOMAIN, NOTICES, announcement_key, require_parent
 
 NUMBERS = {
     "limit": ("Tageslimit (0 = unbegrenzt)", 0, 1440, 60), "bonus": ("Zusatzzeit (Min.)", 1, 1440, 10),
@@ -44,7 +43,7 @@ class H1Entity(Entity):
         self.key = key
         self._attr_name = label
         self._attr_unique_id = f"{device.ident}_h11_{key}"
-        self._attr_device_info = DeviceInfo(identifiers={("mqtt", "freekiosk_" + device.ident)}, default_name=device.entry.title)
+        self._attr_device_info = device.device_info
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
@@ -58,6 +57,7 @@ class H1Entity(Entity):
 
 
 class ParentControl(H1Entity):
+    _attr_entity_category = EntityCategory.CONFIG
     _parent_context = None
 
     def async_set_context(self, context):
@@ -143,6 +143,8 @@ class Snapshot(H1Entity, SensorEntity):
         super().__init__(device, key, label)
         self.scope = scope
         self.field = field
+        if scope in ("diag", "result", "online"):
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
         if field in STAT_FIELDS:
             self._attr_state_class = SensorStateClass.TOTAL_INCREASING
             self._attr_native_unit_of_measurement = STAT_FIELDS[field][1]
@@ -174,9 +176,7 @@ class Snapshot(H1Entity, SensorEntity):
     @property
     def extra_state_attributes(self):
         if self.scope == "online":
-            return {"apps": dict(self.device.apps), "announcement_pairing": bool(
-                self.device.entry.options.get("announcement_key") or
-                self.hass.data.get(DOMAIN + "_announcement_keys", {}).get(self.device.prefix))}
+            return {"apps": dict(self.device.apps), "announcement_pairing": bool(announcement_key(self.hass, self.device.entry))}
         if self.field:
             return None
         data = self.device.get(self.scope)

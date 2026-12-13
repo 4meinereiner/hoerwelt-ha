@@ -1,5 +1,7 @@
 # Hörwelt Elternzentrale für Home Assistant
 
+**0.3.2 für die getrennte Testinstanz** · [Installationspaket, Update und Abnahme](docs/abnahme-0.3.2.md).
+
 Für Home Assistant Core ab 2026.11 und Hörwelt Android **Code 66**. Die beiden Geräte müssen bereits per MQTT in Home Assistant sichtbar sein. Die Android-App setzt Zeitregeln auch ohne Home Assistant durch.
 
 ![Einrichtung in vier Schritten](docs/einrichtung.svg)
@@ -36,3 +38,9 @@ Regelaktionen, die H1.1-Formulare, der Dashboardexport und die Durchsagedienste 
 Die CI nutzt offizielle Core-Container für 2026.11 und 2026.12. Geprüft werden der echte HA-Konfigurationsdialog und die Entitäts- und Dienstverwaltung mit einem isolierten MQTT-Testdoppel. Marketplace-Dialoge, ein produktiver HA-OS-Host sowie die tatsächliche Kommunikation mit den beiden Samsung-Geräten gehören zur praktischen Abnahme.
 
 Das Android-Hauptrepository bleibt [4meinereiner/freekiosk](https://github.com/4meinereiner/freekiosk/tree/hoerwelt-instandsetzung). H1.1 0.3.1 setzt Android H1 Code 66 voraus.
+
+## Vorhandene MQTT-Entitäten migrieren
+
+Der H1.3-Prüfstand enthält einen [Admin-Assistenten für den MQTT-Altbestand](docs/h13-betrieb.md). Die [Alt-Neu-Matrix](docs/h13-matrix.md) und die [Sicherheitsbewertung](docs/h13-sicherheit.md) beschreiben den Umfang und die erforderliche Heimnetzabnahme.
+
+[H1.3-Prüfstatus und Testprotokolle](docs/h13.md)
