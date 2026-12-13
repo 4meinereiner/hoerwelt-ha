@@ -99,7 +99,16 @@ class LegacyMigrationFlow(config_entries.OptionsFlow):
         self._approved = None
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["pairing", "preview", "protocol"])
+        entry = self.config_entry
+        record = await journal(self.hass, entry.entry_id).async_load()
+        menu = ["pairing"]
+        if any(row.change or row.category == "unknown" for row in inventory(self.hass, entry)) or (
+            record and record["status"] != "completed"
+        ):
+            menu.append("preview")
+        if record:
+            menu.append("protocol")
+        return self.async_show_menu(step_id="init", menu_options=menu)
 
     async def async_step_pairing(self, user_input=None):
         return self.async_show_menu(step_id="pairing", menu_options=["pairing_status", "generate_key",

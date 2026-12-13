@@ -18,6 +18,6 @@ Ein QR-Code mit dem Schlüssel wäre ein übertragbares Geheimnis. Der Assistent
 
 - **Android** — Die mit dem bisherigen Zertifikat signierte APK über die vorhandene App installieren. Keine Neuinstallation, kein neues Enrollment und keine neue Kopplung.
 - **Home Assistant** — Bei veröffentlichter Version in HACS aktualisieren und Home Assistant neu starten. Bestehende Einträge möglichst weder entfernen noch neu hinzufügen. Das CI-Testpaket ist für die getrennte HA-Instanz vorgesehen. Das Paket enthält den vollständigen Ordner `custom_components/hoerwelt`. Den Ordner aktualisieren, Home Assistant neu starten und die Einträge prüfen. Bei Testproblemen den vorherigen Integrationsordner oder die gesicherte Testinstanz wiederherstellen.
-- **H1.3** — Nur für unbehandelten Altbestand. Ein gewöhnliches Update startet den Assistenten nicht. Die bestehenden Migrations- und Wiederherstellungsanleitungen gelten weiterhin.
+- **H1.3** — Nur für unbehandelten Altbestand. Ein gewöhnliches Update startet den Assistenten nicht. Die Vorschau erscheint nur bei erkannten offenen oder unklaren Alteinträgen beziehungsweise einem unvollständigen Protokoll. Die bestehenden Migrations- und Wiederherstellungsanleitungen gelten weiterhin.
 
 Zeitmessung bei der Geräteabnahme getrennt erfassen für Download, APK-Installation, HA-Neustart, MQTT-Ersteinrichtung und die erstmalige Kopplung je Gerät.

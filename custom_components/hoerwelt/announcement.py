@@ -8,6 +8,7 @@ import time
 from uuid import uuid4
 
 from homeassistant.components import mqtt
+from homeassistant.core import callback
 
 KEY = re.compile(r"[0-9a-f]{64}")
 ID = re.compile(r"[0-9a-f]{32}")
@@ -46,6 +47,7 @@ async def verify_pairing(hass, prefix, key):
     expected = pairing_proof(prefix, key, order["id"])
     result = asyncio.Event()
 
+    @callback
     def receive(message):
         if message.retain or not isinstance(message.payload, str) or len(message.payload) > 1024:
             return
