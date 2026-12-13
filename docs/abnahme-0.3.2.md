@@ -1,5 +1,7 @@
 # Hörwelt 0.3.2 · Abnahme im HA-Testsystem
 
+[Testpaket 0.3.2 herunterladen](https://github.com/4meinereiner/hoerwelt-ha/actions/runs/49116533259/artifacts/16677600858) · [Abnahmenachweis](abnahme-0.3.2-protokoll.md)
+
 ## Installieren oder aktualisieren
 
 1. Nur die getrennte HA-Testinstanz verwenden. Deren MQTT-Integration mit einem eigenen Testbroker und eigenen Testgeräten oder Testpräfixen verbinden. Eine aus dem Heimnetz geklonte Instanz vor dem ersten Start vom produktiven Broker trennen. Für einen reinen Update-Nachweis eignen sich zwei bereits im Testsystem eingerichtete 0.3.1-Geräte.
