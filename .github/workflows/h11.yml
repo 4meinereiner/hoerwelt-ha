@@ -43,9 +43,7 @@ jobs:
         env:
           HA_SERIES: ${{ matrix.core }}
         run: |
-          if [[ -f tests/h11_integration.py ]]; then
-            bash tests/run-h11.sh "$HA_SERIES"
-          fi
+          bash tests/run-h11.sh "$HA_SERIES"
   broker-lab:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -57,11 +55,37 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 00e62738f5ceba5525f1d8ef59ea6fb11fb63b65
+          path: .upgrade-baseline
+          persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y mosquitto mosquitto-clients
       - name: Run isolated TLS, ACL, HA permissions and lifecycle tests
         env:
           HA_SERIES: ${{ matrix.core }}
-        run: bash tests/run-h12-lab.sh "$HA_SERIES"
+        run: bash tests/run-h12-lab.sh "$HA_SERIES" "$PWD/.upgrade-baseline"
+  acceptance-package:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/security/h1.1'
+    needs: [test, manifest, security-lint, broker-lab]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Package the checked integration for a test instance
+        run: |
+          test "$(jq -er .version custom_components/hoerwelt/manifest.json)" = 0.3.2
+          mkdir acceptance
+          git archive --format=zip -o acceptance/hoerwelt-0.3.2-test.zip HEAD custom_components/hoerwelt
+          (cd acceptance && sha256sum hoerwelt-0.3.2-test.zip > SHA256SUMS)
+          printf '%s\n' "$GITHUB_SHA" > acceptance/COMMIT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hoerwelt-0.3.2-test
+          path: acceptance/
+          if-no-files-found: error
+          retention-days: 14
   release:
     needs: [test, manifest, marketplace, security-lint, broker-lab]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'

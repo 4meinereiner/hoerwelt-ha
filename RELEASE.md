@@ -1,7 +1,8 @@
-# Hörwelt H1.1 · 0.3.1
+# Hörwelt 0.3.2 · Testkandidat
 
-- Marketplace-Update (HACS-kompatibles Repositoryformat) für die bestehende Hörwelt-Integration. Die Geräteeinrichtung und die Durchsagen-Kopplung laufen über die Home-Assistant-Oberfläche.
-- Automatische MQTT-Geräteauswahl, neun native Dashboard-Ansichten per einmaligem Import, gesicherte Elternaktionen und vorhandene Phase-E-Signierung.
-- Übernommene Schnelltexte und letzte Formularwerte bleiben beim sofortigen Neuladen gespeichert.
-- Android-Code 66 erforderlich. Bestehende Android-Zeitregeln laufen offline weiter.
-- [Einrichtung, Update und Einschränkungen](README.md)
+- Elternaktionen prüfen die Home-Assistant-Administratorrolle. Diagnoseausgaben geben keine Durchsageschlüssel aus.
+- Der H1.3-Assistent zeigt die Migration pro Gerät an. Er deaktiviert zugeordnete alte Verwaltungsentitäten und dokumentiert die Änderungen zur Wiederherstellung.
+- Das Update übernimmt vorhandene Hörwelt-Konfigurationen. Der gespeicherte Durchsageschlüssel wechselt aus den Optionen in die Eintragsdaten. Die Gerätepräfixe und Registry-Identitäten bleiben erhalten.
+- Für praktische Prüfungen steht ein Actions-Artefakt bereit. Die allgemeine Marketplace-Freigabe und die Freigabe im Heimnetz bleiben ausstehend.
+
+[Installation im HA-Testsystem](docs/abnahme-0.3.2.md) · [H1.2 Betrieb und Broker](docs/h12-betrieb.md) · [H1.3 Migration und Wiederherstellung](docs/h13-betrieb.md)

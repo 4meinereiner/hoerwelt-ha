@@ -1,5 +1,7 @@
 # Hörwelt Elternzentrale für Home Assistant
 
+**0.3.2 für die getrennte Testinstanz** · [Installationspaket, Update und Abnahme](docs/abnahme-0.3.2.md).
+
 Für Home Assistant Core ab 2026.11 und Hörwelt Android **Code 66**. Die beiden Geräte müssen bereits per MQTT in Home Assistant sichtbar sein. Die Android-App setzt Zeitregeln auch ohne Home Assistant durch.
 
 ![Einrichtung in vier Schritten](docs/einrichtung.svg)

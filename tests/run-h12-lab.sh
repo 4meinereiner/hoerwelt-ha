@@ -90,3 +90,12 @@ docker run --rm --network host --entrypoint python3 \
   --mount "type=bind,src=$PWD,dst=/project,readonly" \
   --mount "type=bind,src=$lab/ca.pem,dst=/fixture-ca.pem,readonly" \
   "ghcr.io/home-assistant/home-assistant:$version" /project/tests/h12_lab.py
+
+if [[ $# -ge 2 ]]; then
+  docker run --rm --network host --entrypoint python3 \
+    --env HW_LAB_PORT --env HW_LAB_HA --env HW_LAB_A --env HW_LAB_B \
+    --mount "type=bind,src=$PWD,dst=/project,readonly" \
+    --mount "type=bind,src=$2/custom_components/hoerwelt,dst=/baseline,readonly" \
+    --mount "type=bind,src=$lab/ca.pem,dst=/fixture-ca.pem,readonly" \
+    "ghcr.io/home-assistant/home-assistant:$version" /project/tests/h13_upgrade.py
+fi
