@@ -6,6 +6,8 @@
 
 Für die signierte Kopplungsbestätigung ist Android-VersionCode 73 erforderlich. Bereits eingerichtete Durchsagen funktionieren mit ihrem bisherigen Schlüssel weiter. Der Status zeigt die letzte erfolgreiche Bestätigung des aktuellen Home-Assistant-Schlüssels. Er ist keine laufende Erreichbarkeitsprüfung.
 
+Wenn du bereits einen eigenen Schlüssel hast, öffne am zugehörigen Hörwelt-Eintrag **Neu konfigurieren** und gib denselben Schlüssel wie am Gerät ein. Lasse das Feld leer, um den HA-Schlüssel zu behalten.
+
 Wenn Android offline ist, prüfe zuerst MQTT und die Gerätezuordnung. Eine fehlgeschlagene Prüfung ersetzt keinen Schlüssel. Falls die einmalige Anzeige geschlossen wurde, kannst du im Assistenten einen neuen Schlüssel erzeugen.
 
 ## Schlüssel erneuern oder widerrufen
