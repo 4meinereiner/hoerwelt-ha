@@ -127,6 +127,7 @@ def publish_migration_discovery(first, second):
 
 
 async def migration_trial(hass, config, first, second, mqtt_entry, dev_a, dev_b, parent, child):
+    from custom_components.hoerwelt.announcement import pairing_proof
     from custom_components.hoerwelt.migration import apply, inventory, journal
 
     registry = er.async_get(hass)
@@ -213,6 +214,24 @@ async def migration_trial(hass, config, first, second, mqtt_entry, dev_a, dev_b,
             assert len(bytes.fromhex(device.entry.data["announcement_key"])) == 32
 
         assert dev_a.entry.data["announcement_key"] != dev_b.entry.data["announcement_key"]
+        target = await pairing_step(dev_a.entry, "test_key")
+        async with asyncio.TaskGroup() as group:
+            attempt = group.create_task(post(target, {"confirm": True}, headers[0]))
+            await until(lambda: not first.messages.empty())
+            message = first.messages.get_nowait()
+            assert message.topic == A + "/set/announcement/speak" and not message.retain
+            request_id = json.loads(message.payload)["id"]
+            proof = pairing_proof(A, dev_a.entry.data["announcement_key"], request_id)
+            response = {"id": request_id, "status": "received", "pairing_proof": proof}
+            second.publish(A + "/announcement/status", response, permitted=False)
+            second.publish(B + "/announcement/status", response)
+            first.publish(A + "/announcement/status", dict(response, pairing_proof="00" * 32))
+            assert not attempt.done()
+            first.publish(A + "/announcement/status", response)
+        assert attempt.result()[1]["reason"] == "pairing_verified"
+        assert dev_a.entry.data["announcement_verified"] is True
+        assert not dev_b.entry.data["announcement_verified"]
+
         target = await pairing_step(dev_b.entry, "revoke_key")
         assert (await post(target, {"confirm": True}, headers[0]))[1]["reason"] == "pairing_revoked"
         assert dev_b.entry.data["announcement_key"] is None

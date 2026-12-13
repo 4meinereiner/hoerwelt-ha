@@ -42,7 +42,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         device.stop()
         hass.data[DOMAIN + "_h11"].pop(entry.entry_id, None)
         raise
-    entry.async_on_unload(entry.add_update_listener(_reload))
     return True
 
 
@@ -53,10 +52,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await entry.runtime_data.flush()
     hass.data[DOMAIN + "_h11"].pop(entry.entry_id, None)
     return True
-
-
-async def _reload(hass, entry):
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
