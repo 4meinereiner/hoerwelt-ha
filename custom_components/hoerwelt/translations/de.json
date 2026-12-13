@@ -82,9 +82,10 @@
       },
       "transfer_key": {
         "title": "Schlüssel übertragen",
-        "description": "Übertrage den Schlüssel in den PIN-geschützten Elternmodus dieses Geräts und speichere ihn dort. Bestätige erst danach, um die Testdurchsage zu starten.\n\n`{key}`",
+        "description": "Scanne den QR-Code im PIN-geschützten Elternbereich unter „Durchsagen“. Alternativ gib dort den Schlüssel manuell ein. Der QR-Code enthält den vertraulichen Geräteschlüssel. Bestätige erst nach dem Speichern, um die Testdurchsage zu starten.\n\n`{key}`",
         "data": {
-          "confirm": "Schlüssel gespeichert, Testdurchsage starten"
+          "confirm": "Schlüssel gespeichert, Testdurchsage starten",
+          "pairing_qr": "QR-Code für dieses Gerät"
         }
       }
     },

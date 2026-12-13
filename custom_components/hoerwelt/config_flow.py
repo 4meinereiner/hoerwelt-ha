@@ -1,5 +1,6 @@
 """Select an existing MQTT Hörwelt device and configure announcements in HA."""
 
+import json
 from secrets import token_hex
 
 import probatio
@@ -9,7 +10,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
-    SelectOptionDict, SelectSelector, SelectSelectorConfig, TextSelector,
+    QrCodeSelector, SelectOptionDict, SelectSelector, SelectSelectorConfig, TextSelector,
     TextSelectorConfig, TextSelectorType,
 )
 
@@ -150,7 +151,16 @@ class LegacyMigrationFlow(config_entries.OptionsFlow):
             return await self.async_step_test_key(user_input)
         return self.async_show_form(
             step_id="transfer_key", last_step=True,
-            data_schema=probatio.Schema({probatio.Required("confirm", default=False): bool}),
+            data_schema=probatio.Schema({
+                probatio.Optional("pairing_qr"): QrCodeSelector({
+                    "data": json.dumps({
+                        "kind": "hoerwelt-announcement-v1",
+                        "prefix": self.config_entry.data["prefix"],
+                        "key": key,
+                    }, separators=(",", ":")),
+                }),
+                probatio.Required("confirm", default=False): bool,
+            }),
             description_placeholders={"key": key},
         )
 

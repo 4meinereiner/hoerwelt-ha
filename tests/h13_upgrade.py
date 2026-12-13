@@ -40,7 +40,7 @@ def snapshot(hass):
 async def stage(config, mode):
     current = json.loads((config / "custom_components/hoerwelt/manifest.json").read_text())
     candidate = Path("/project/custom_components/hoerwelt/manifest.json")
-    expected_version = {"seed": "0.3.1", "restore": "0.3.1", "intermediate": "0.3.2",
+    expected_version = {"seed": "0.3.1", "restore": "0.3.1", "intermediate": "0.3.3",
                         "update": json.loads(candidate.read_text())["version"]}
     assert current["version"] == expected_version[mode]
     clients = (Client("player_a", "HW_LAB_A"), Client("player_b", "HW_LAB_B"))
@@ -93,6 +93,10 @@ async def stage(config, mode):
                 assert entry.minor_version == 2
                 assert entry.data.get("announcement_key") == KEYS[prefix]
                 assert "announcement_key" not in entry.options
+                if mode == "intermediate":
+                    hass.config_entries.async_update_entry(entry, data={**entry.data, "announcement_verified": True})
+                if mode == "update" and (config.parent / "verified").is_file():
+                    assert entry.data["announcement_verified"] is True
             else:
                 assert entry.minor_version == 1
                 assert entry.options.get("announcement_key") == KEYS[prefix]
@@ -125,6 +129,7 @@ def sequence(root):
         shutil.rmtree(component)
         shutil.copytree(intermediate, component, ignore=shutil.ignore_patterns("__pycache__"))
         boot("intermediate")
+        (root / "verified").touch()
         shutil.rmtree(component)
         shutil.copytree("/project/custom_components/hoerwelt", component, ignore=shutil.ignore_patterns("__pycache__"))
         boot("update")

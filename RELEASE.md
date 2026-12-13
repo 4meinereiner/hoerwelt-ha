@@ -1,7 +1,6 @@
-# Hörwelt 0.3.3 · Testkandidat
+# Hörwelt 0.3.4 RC1
 
-- Je Gerät kann ein Administrator einen Durchsage-Schlüssel direkt in Home Assistant erzeugen.
-- Die Testdurchsage prüft mit Android-VersionCode 73 die signierte Antwort des ausgewählten Geräts.
-- Bereits eingerichtete Geräte und Schlüssel bleiben bei einem normalen Update erhalten.
-- [Durchsagen einrichten und aktualisieren](docs/durchsagen.md)
-- [H1.2 Betrieb und Broker](docs/h12-betrieb.md) · [H1.3 Migration und Wiederherstellung](docs/h13-betrieb.md)
+- Eltern-Durchsagen über einen lokalen QR-Code mit Android VersionCode 74 koppeln. Die manuelle Eingabe und die signierte Testdurchsage bleiben verfügbar.
+- Bestehende Geräteschlüssel und die bestehende Integration weiterverwenden. Die QR-Kopplung ist eine Option für neue oder ausdrücklich erneuerte Schlüssel.
+- Installation über HACS. Vorabversionen einblenden, Hörwelt erneut herunterladen, `v0.3.4-rc.1` auswählen und Home Assistant neu starten. [HACS-Vorabversionen](docs/hacs-vorabversionen.md)
+- Die praktische Abnahme des Scanners und der Aktualisierung auf Samsung A14 und A15 steht aus.

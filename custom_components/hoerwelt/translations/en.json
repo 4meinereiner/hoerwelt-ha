@@ -82,9 +82,10 @@
       },
       "transfer_key": {
         "title": "Transfer the device key",
-        "description": "Enter and save the key in this device’s PIN-protected parent settings. Then confirm to play the test announcement.\n\n`{key}`",
+        "description": "Scan the QR code from Announcements in PIN-protected parent settings. You can also enter the key manually. The QR code contains the confidential device key. Confirm after saving to play the test announcement.\n\n`{key}`",
         "data": {
-          "confirm": "Key saved, play test announcement"
+          "confirm": "Key saved, play test announcement",
+          "pairing_qr": "QR code for this device"
         }
       }
     },

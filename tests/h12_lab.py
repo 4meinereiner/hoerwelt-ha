@@ -214,6 +214,12 @@ async def migration_trial(hass, config, first, second, mqtt_entry, dev_a, dev_b,
             transfer[device.prefix] = target
             assert result["description_placeholders"]["key"] == device.entry.data["announcement_key"]
             assert len(bytes.fromhex(device.entry.data["announcement_key"])) == 32
+            field = next(field for field in result["data_schema"] if field["name"] == "pairing_qr")
+            assert json.loads(field["selector"]["qr_code"]["data"]) == {
+                "kind": "hoerwelt-announcement-v1",
+                "prefix": device.prefix,
+                "key": device.entry.data["announcement_key"],
+            }
 
         assert dev_a.entry.data["announcement_key"] != dev_b.entry.data["announcement_key"]
         target = transfer[A]
