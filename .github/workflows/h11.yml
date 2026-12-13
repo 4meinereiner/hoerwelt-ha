@@ -22,6 +22,7 @@ jobs:
         with:
           persist-credentials: false
       - run: pipx run --spec ruff==0.15.7 ruff check --select S custom_components
+      - run: python3 tests/check-flow-translations.py
   marketplace:
     runs-on: ubuntu-latest
     steps:

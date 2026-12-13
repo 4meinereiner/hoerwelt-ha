@@ -174,6 +174,9 @@ class LegacyMigrationFlow(config_entries.OptionsFlow):
         try:
             await verify_pairing(self.hass, entry.data["prefix"], key)
         except (HomeAssistantError, TimeoutError):
+            device = getattr(entry, "runtime_data", None)
+            if device is not None and not device.online:
+                return self.async_abort(reason="pairing_offline")
             return self.async_abort(reason="pairing_no_reply")
         if announcement_key(self.hass, entry) != key:
             return self.async_abort(reason="pairing_no_reply")

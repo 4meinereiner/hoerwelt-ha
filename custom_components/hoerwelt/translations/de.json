@@ -99,8 +99,9 @@
       "pairing_disabled": "Für dieses Gerät ist in Home Assistant kein Durchsage-Schlüssel eingerichtet.",
       "pairing_verified": "Das Gerät hat den aktuellen Schlüssel mit einer signierten Antwort bestätigt. Höre auf die Testdurchsage, um die Wiedergabe zu prüfen.",
       "pairing_unverified": "Ein Schlüssel ist gespeichert. Starte die Testdurchsage, um ihn am Gerät zu prüfen.",
-      "pairing_no_reply": "Keine signierte Bestätigung. Prüfe MQTT, die App-Version und ob beide Seiten denselben Schlüssel verwenden.",
-      "pairing_revoked": "Der Schlüssel in Home Assistant wurde entfernt. Entferne ihn auch im Elternmodus des Geräts, falls das noch aussteht."
+      "pairing_no_reply": "Keine signierte Bestätigung. Für die Prüfung ist Android-VersionCode 73 oder neuer erforderlich. Prüfe, ob der Schlüssel auf beiden Seiten übereinstimmt.",
+      "pairing_revoked": "Der Schlüssel in Home Assistant wurde entfernt. Entferne ihn auch im Elternmodus des Geräts, falls das noch aussteht.",
+      "pairing_offline": "Das Gerät wird aktuell nicht als erreichbar gemeldet. Prüfe seine MQTT-Verbindung und starte die Prüfung erneut."
     }
   }
 }

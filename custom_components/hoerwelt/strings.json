@@ -99,8 +99,9 @@
       "pairing_disabled": "No announcement key is configured in Home Assistant for this device.",
       "pairing_verified": "The current key was confirmed by a signed acknowledgement from the device. Listen for the test announcement to check audio playback.",
       "pairing_unverified": "A key is saved. Run the test announcement to verify it on the device.",
-      "pairing_no_reply": "No signed acknowledgement. Check MQTT, the app version and whether both sides use the same key.",
-      "pairing_revoked": "The Home Assistant key was removed. Remove it in the device's parent settings if this is still pending."
+      "pairing_no_reply": "No signed response. Verification requires Android VersionCode 73 or later. Check that both sides use the same key.",
+      "pairing_revoked": "The Home Assistant key was removed. Remove it in the device's parent settings if this is still pending.",
+      "pairing_offline": "The device is currently reported offline. Check its MQTT connection and retry."
     }
   }
 }
