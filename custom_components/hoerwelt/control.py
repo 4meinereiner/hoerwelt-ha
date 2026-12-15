@@ -14,7 +14,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from .dashboard import render
 from .runtime import ACTIONS, DOMAIN, QUICK, TEAMS, copy_day, require_parent
 
-OTHER = {"week_load", "week_copy", "open", "brightness", "volume", "speak", "stop", "pause_all"}
+OTHER = {"week_load", "week_copy", "open", "brightness", "volume", "speak", "stop", "pause_all", "quick_bonus", "block_budgets"}
 MANAGE = vol.Schema({
     vol.Required("device"): str,
     vol.Required("operation"): vol.In(ACTIONS | OTHER),
@@ -22,6 +22,8 @@ MANAGE = vol.Schema({
     vol.Optional("source"): str,
     vol.Optional("package"): str,
     vol.Optional("quick"): vol.All(vol.Coerce(int), vol.Range(min=1, max=6)),
+    vol.Optional("budget"): vol.In(("device", "screen")),
+    vol.Optional("text"): vol.All(str, vol.Length(min=1, max=200)),
 })
 SPEAK = vol.Schema({
     vol.Required("entity_id"): cv.entity_ids,
@@ -39,7 +41,7 @@ def register_actions(hass):
         await require_parent(hass, call.context)
         if not devices:
             raise HomeAssistantError("Zuerst mindestens ein Hörwelt-Gerät einrichten.")
-        return render(list(devices.values()))
+        return render(list(devices.values()), custom_cards=call.data.get("custom_cards", True))
 
     async def manage(call):
         await require_parent(hass, call.context)
@@ -69,7 +71,7 @@ def register_actions(hass):
             else:
                 await lookup[entity].async_stop_announcement()
 
-    async_register_admin_service(hass, DOMAIN, "dashboard", dashboard, schema=vol.Schema({}),
+    async_register_admin_service(hass, DOMAIN, "dashboard", dashboard, schema=vol.Schema({vol.Optional("custom_cards", default=True): bool}),
                                  supports_response=SupportsResponse.ONLY)
     async_register_admin_service(hass, DOMAIN, "manage", manage, schema=MANAGE)
     async_register_admin_service(hass, DOMAIN, "announce", announcements, schema=SPEAK)
@@ -94,6 +96,21 @@ async def execute(origin, target, request, draft, devices):
                                    draft.get("source_day", 1), draft.get("target_day", 2))
         origin.set_draft("week", limits)
         origin.set_draft("windows", windows)
+        return
+    if operation == "quick_bonus":
+        budget = request.get("budget")
+        if budget not in ("device", "screen"):
+            raise HomeAssistantError("Zeitbudget fehlt.")
+        await target.send_policy(budget, "bonus_add", 15)
+        return
+    if operation == "block_budgets":
+        # Never clear existing manual restrictions; exempt apps are not covered.
+        results = await asyncio.gather(*(target.send_policy(budget, "blocked", "ON")
+                                        for budget in ("device", "screen")), return_exceptions=True)
+        errors = [f"{budget}: {result}" for budget, result in zip(("Hörzeit", "Bildschirmzeit"), results)
+                  if isinstance(result, Exception)]
+        if errors:
+            raise HomeAssistantError("Budgetsperre nicht vollständig bestätigt: " + "; ".join(errors))
         return
     if operation in ACTIONS:
         if operation == "limits_enabled":
@@ -124,7 +141,9 @@ async def execute(origin, target, request, draft, devices):
             await target.player.async_stop_announcement()
         else:
             index = request.get("quick")
-            message = draft.get(f"quick_{index}", QUICK[index - 1]) if index else draft.get("message", "")
+            message = request.get("text")
+            if message is None:
+                message = draft.get(f"quick_{index}", QUICK[index - 1]) if index else draft.get("message", "")
             if not message.strip():
                 raise HomeAssistantError("Gib zuerst einen Durchsagetext ein.")
             await target.player.async_announce(message, int(draft.get("announce_volume", 60)), bool(draft.get("beep")))
