@@ -21,7 +21,7 @@ from homeassistant.setup import async_setup_component
 
 A = "freekiosk/hoerwelt-0123456789abcdef_hw03"
 B = "freekiosk/hoerwelt-1123456789abcdef_hw03"
-VIEW_COUNT = 9
+VIEW_COUNT = 6
 
 
 class Broker:
@@ -66,7 +66,7 @@ class Broker:
         self.send(prefix + "/media/device/state", self.scope(prefix, "device"))
         self.send(prefix + "/media/screen/state", self.scope(prefix, "screen"))
         self.send(prefix + "/media/app/de.ph1b.audiobook/state", dict(self.scope(prefix, "app"),
-                  package="de.ph1b.audiobook", app="Voice", installed=True))
+                  package="de.ph1b.audiobook", app="Voice", installed=True, category="hearing"))
         self.send(prefix + "/media/player/state", {"playback": "playing", "allow_control": True,
                   "supported_actions": 7, "play_allowed": True, "title": "Hörprobe"})
         self.send(prefix + "/state", {"reported_at_ms": int(time() * 1000), "battery": {"level": 55},
@@ -165,13 +165,14 @@ async def test(config):
             from homeassistant.helpers.template import Template
 
             def activity(prefix, package, name, active=None):
-                data = dict(broker.scope(prefix, "app"), package=package, app=name, installed=True)
+                data = dict(broker.scope(prefix, "app"), package=package, app=name, installed=True,
+                            category="hearing" if name == "Voice" else "screen")
                 if active is not None:
                     data["usage_active"] = active
                 broker.send(prefix + "/media/app/" + package + "/state", data)
 
             def activity_text(export, index):
-                cards = export["views"][0]["cards"][index]["cards"]
+                cards = export["views"][0]["sections"][index]["cards"]
                 card = next(card for card in cards if card.get("title") == "Aktive Apps")
                 return Template(card["content"], hass).async_render(parse_result=False)
 
@@ -184,6 +185,21 @@ async def test(config):
             activity_export = await call("dashboard", {}, response=True)
             a_text = activity_text(activity_export, 0)
             b_text = activity_text(activity_export, 1)
+            stat_view = next(v for v in activity_export["views"] if v["path"] == "h1-8")
+            stats = [c for sec in stat_view["sections"] for c in sec["cards"]]
+            assert sum(c["type"] == "custom:statistics-graph-chart-controller" for c in stats) == 1
+            pies = [c for c in stats if c.get("chart_mode") == "pie"]
+            assert len(pies) == 4
+            assert all(e["aggregate_func"] == "change" and e["unit"] == "min" for c in pies for e in c["entities"])
+            assert all(c["sync_group"] == "hoerwelt-statistik" for c in pies)
+            assert all(len(c["entities"]) == 1 for c in pies)
+            native = await call("dashboard", {"custom_cards": False}, response=True)
+            assert "custom:" not in str(native)
+            overview_cards = activity_export["views"][0]["sections"][0]["cards"]
+            assert any(c.get("type") == "media-control" and c.get("entity") == first.player.entity_id for c in overview_cards)
+            assert any(c.get("type") == "custom:super-text-input" for c in overview_cards)
+            assert "Öffnen:" not in str(activity_export)
+            assert first.entities["device"].extra_state_attributes["remaining_minutes_display"] == "15,0 Min."
             assert "Hühnerhockey" in a_text and "Voice" in a_text and "Hedgewars" not in a_text, a_text
             assert "Hedgewars" in b_text and "Hühnerhockey" not in b_text and "Voice" not in b_text, b_text
             activity(B, "com.example.hedgewars", "Hedgewars", False)
@@ -212,6 +228,21 @@ async def test(config):
             await call("manage", dict(change, targets=[first.entry.entry_id, second.entry.entry_id]))
             targets = {topic for topic, data in broker.messages if json.loads(data)["value"] == "15"}
             assert targets == {A + "/set/policy", B + "/set/policy"}
+
+            quick = {"device": first.entry.entry_id, "operation": "quick_bonus", "budget": "screen"}
+            lock = {"device": first.entry.entry_id, "operation": "block_budgets"}
+            count = len(broker.messages)
+            await rejects(call("manage", quick, restricted))
+            await rejects(call("manage", lock, restricted))
+            assert len(broker.messages) == count
+            await call("manage", quick)
+            req = json.loads(broker.messages[-1][1])
+            assert req["scope"] == "screen" and req["value"] == "15"
+            assert first.drafts["bonus"] == 15
+            await call("manage", lock)
+            requests = [json.loads(payload) for _, payload in broker.messages[-2:]]
+            assert {r["scope"] for r in requests} == {"device", "screen"}
+            assert all(r["value"] == "ON" for r in requests)
 
             from custom_components.hoerwelt import async_migrate_entry
             from custom_components.hoerwelt.protocol import decode
@@ -300,4 +331,4 @@ with tempfile.TemporaryDirectory() as temporary:
     shutil.copytree(Path("/project/custom_components"), directory / "custom_components")
     sys.path.insert(0, str(directory))
     asyncio.run(test(directory))
-print("PASS: H1.1 config flow, two MQTT devices, nine views, permission checks, policy ACK, announcements, reload and removal")
+print("PASS: H1.1 config flow, two MQTT devices, six views, permission checks, policy ACK, announcements, reload and removal")
