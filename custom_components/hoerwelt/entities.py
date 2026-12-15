@@ -191,6 +191,19 @@ class Snapshot(H1Entity, SensorEntity):
         attributes = {key: value for key, value in data.items() if key in allow}
         if self.scope not in GROUPS and type(data.get("usage_active")) is bool:
             attributes["usage_active"] = data["usage_active"]
+        if self.scope in ("device", "screen") or self.scope not in GROUPS and self.scope != "online":
+            for source, output in (("used_seconds", "used_minutes"), ("grant_seconds", "grant_minutes")):
+                value = data.get(source)
+                if type(value) is int and value >= 0:
+                    attributes[output] = round(value / 60, 1)
+            remaining_key = "combined_remaining_seconds" if self.scope not in GROUPS else "remaining_seconds"
+            remaining = data.get(remaining_key)
+            if data.get("combined_block_reasons", data.get("block_reasons")):
+                attributes["remaining_minutes_display"] = "Gesperrt"
+            elif type(remaining) is int and remaining >= 0:
+                attributes["remaining_minutes_display"] = f"{remaining / 60:.1f}".replace(".", ",") + " Min."
+            elif remaining_key in data and remaining is None:
+                attributes["remaining_minutes_display"] = "Unbegrenzt"
         return attributes
 
 
