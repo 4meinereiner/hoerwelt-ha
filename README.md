@@ -44,3 +44,7 @@ Das Android-Hauptrepository bleibt [4meinereiner/freekiosk](https://github.com/4
 Der H1.3-Prüfstand enthält einen [Admin-Assistenten für den MQTT-Altbestand](docs/h13-betrieb.md). Die [Alt-Neu-Matrix](docs/h13-matrix.md) und die [Sicherheitsbewertung](docs/h13-sicherheit.md) beschreiben den Umfang und die erforderliche Heimnetzabnahme.
 
 [H1.3-Prüfstatus und Testprotokolle](docs/h13.md)
+
+## Dashboard 0.3.6
+
+Der Export `hoerwelt.dashboard` erzeugt sechs responsive Ansichten. Für die Standardansicht müssen **Statistics Graph Chart Card** (cataseven/Statistics-Graph-Chart-Card, einschließlich Controller) und **Super Text Input** (skavan/super-text-input) als HACS-Frontend-Ressourcen installiert sein. Ohne diese Karten die Aktion mit `custom_cards: false` aufrufen. Der native Statistik-Fallback zeigt historische Zähler weiterhin in Sekunden; die Standardansicht rechnet sie in Minuten um, ohne Statistik-IDs oder gespeicherte Einheiten zu verändern. Nach Änderungen an App-Freigaben oder Kategorien den Export erneut erzeugen. App-Anteile sind nach der Kategorie beim Export gruppiert; historische Kategorieänderungen sind nicht rekonstruierbar. Die gemeinsame Sperre betrifft Hör- und Bildschirmbudget, nicht ausgenommene Apps. Alle Steueraktionen benötigen unverändert einen authentifizierten Administrator. Bestehende eigene Dashboard-Anpassungen vor dem Ersetzen sichern.
