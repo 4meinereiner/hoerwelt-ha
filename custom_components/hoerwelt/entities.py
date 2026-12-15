@@ -188,7 +188,10 @@ class Snapshot(H1Entity, SensorEntity):
             "snapshot_ms", "percent", "charging", "screen", "brightness", "volume", "wifi", "version",
             "prepared", "supervised", "screen_exempt", "microphone", "camera", "notifications", "confirmed", "error", "action",
         }
-        return {key: value for key, value in data.items() if key in allow}
+        attributes = {key: value for key, value in data.items() if key in allow}
+        if self.scope not in GROUPS and type(data.get("usage_active")) is bool:
+            attributes["usage_active"] = data["usage_active"]
+        return attributes
 
 
 def scope_sensors(device, scope, name):
