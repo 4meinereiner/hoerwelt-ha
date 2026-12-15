@@ -103,7 +103,8 @@ def add_device(views, device):
     title = device.entry.title
     player = device.player.entity_id if device.player else None
     add(0, group(title, rows("online", "device", "screen", "diag") + attrs("diag", [("percent", "Akku (%)")])),
-        active_apps_card(rows(*(scope_key(scope) for scope in sorted(device.apps))), id_of("online")))
+        active_apps_card(rows(*(scope_key(scope) for scope in sorted(device.apps))),
+                         id_of(scope_key("online"))))
     add(1, group(title, scope_rows("device") + scope_rows("screen") +
                  rows("scope", "limit", "bonus", "blocked", "enabled", "result")),
         call("Limit übernehmen", "limit_minutes"), call("Zusatzzeit vergeben", "bonus_add"),
