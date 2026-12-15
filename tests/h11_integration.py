@@ -160,6 +160,45 @@ async def test(config):
             assert second.player.entity_id in str(dashboard)
             await rejects(call("dashboard", {}, context=restricted, response=True))
 
+            # The export must render live activity separately for each device,
+            # including games without a media session. Older/missing data is unknown.
+            from homeassistant.helpers.template import Template
+
+            def activity(prefix, package, name, active=None):
+                data = dict(broker.scope(prefix, "app"), package=package, app=name, installed=True)
+                if active is not None:
+                    data["usage_active"] = active
+                broker.send(prefix + "/media/app/" + package + "/state", data)
+
+            def activity_text(export, index):
+                cards = export["views"][0]["cards"][index]["cards"]
+                card = next(card for card in cards if card.get("title") == "Aktive Apps")
+                return Template(card["content"], hass).async_render(parse_result=False)
+
+            assert "Keine aktuellen Nutzungsdaten" in activity_text(dashboard, 0)
+            activity(A, "com.example.huehnerhockey", "Hühnerhockey", True)
+            activity(A, "de.ph1b.audiobook", "Voice", True)
+            activity(B, "com.example.hedgewars", "Hedgewars", True)
+            activity(B, "de.ph1b.audiobook", "Voice", False)
+            await hass.async_block_till_done()
+            activity_export = await call("dashboard", {}, response=True)
+            a_text = activity_text(activity_export, 0)
+            b_text = activity_text(activity_export, 1)
+            assert "Hühnerhockey" in a_text and "Voice" in a_text and "Hedgewars" not in a_text, a_text
+            assert "Hedgewars" in b_text and "Hühnerhockey" not in b_text and "Voice" not in b_text, b_text
+            activity(B, "com.example.hedgewars", "Hedgewars", False)
+            await hass.async_block_till_done()
+            assert "Keine aktive App erkannt." in activity_text(activity_export, 1)
+            activity(B, "com.example.hedgewars", "Hedgewars")
+            await hass.async_block_till_done()
+            assert "Daten unvollständig" in activity_text(activity_export, 1)
+            broker.send(A + "/availability", "offline")
+            await hass.async_block_till_done()
+            a_text = activity_text(activity_export, 0)
+            assert "Gerät offline." in a_text and "Hühnerhockey" not in a_text, a_text
+            broker.live(A)
+            await hass.async_block_till_done()
+
             change = {"device": first.entry.entry_id, "operation": "bonus_add"}
             await rejects(call("manage", change, restricted))
             await rejects(call("manage", change, Context()))

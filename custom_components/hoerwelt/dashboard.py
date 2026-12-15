@@ -1,5 +1,7 @@
 """Build the native-card export using actual HA entity IDs."""
 
+import json
+
 from .entities import scope_key, STAT_FIELDS
 from .runtime import NOTICES, TEAMS
 
@@ -35,6 +37,41 @@ def group(title, rows):
     return {"type": "entities", "title": title, "show_header_toggle": False, "entities": rows}
 
 
+def active_apps_card(entity_ids, online_id):
+    """Render only current, valid activity reports; do not infer foreground focus."""
+    content = "\n".join((
+        f"{{% set apps = {json.dumps(entity_ids)} %}}",
+        f"{{% set online = {json.dumps(online_id or '')} %}}",
+        "{% set ns = namespace(active=[], known=0) %}",
+        "{% for entity in apps %}",
+        "{% set activity = state_attr(entity, 'usage_active') %}",
+        "{% if has_value(entity) and activity is boolean %}",
+        "{% set ns.known = ns.known + 1 %}",
+        "{% if activity is sameas true %}",
+        "{% set name = state_attr(entity, 'app') or state_attr(entity, 'friendly_name') or entity %}",
+        "{% set ns.active = ns.active + [name] %}",
+        "{% endif %}",
+        "{% endif %}",
+        "{% endfor %}",
+        "{% if online and is_state(online, 'offline') %}",
+        "Gerät offline.",
+        "{% elif not apps %}",
+        "Keine freigegebenen Apps im Export.",
+        "{% elif ns.active %}",
+        "**{{ ns.active | join(', ') | e }}**",
+        "{% elif ns.known == 0 %}",
+        "Keine aktuellen Nutzungsdaten.",
+        "{% elif ns.known < (apps | count) %}",
+        "Keine aktive App erkannt (Daten unvollständig).",
+        "{% else %}",
+        "Keine aktive App erkannt.",
+        "{% endif %}",
+        "",
+        "Auch Medienwiedergabe im Hintergrund zählt als aktiv.",
+    ))
+    return {"type": "markdown", "title": "Aktive Apps", "content": content}
+
+
 def add_device(views, device):
     def id_of(key):
         entity = device.entities.get(key)
@@ -65,7 +102,9 @@ def add_device(views, device):
 
     title = device.entry.title
     player = device.player.entity_id if device.player else None
-    add(0, group(title, rows("online", "device", "screen", "diag") + attrs("diag", [("percent", "Akku (%)")])))
+    add(0, group(title, rows("online", "device", "screen", "diag") + attrs("diag", [("percent", "Akku (%)")])),
+        active_apps_card(rows(*(scope_key(scope) for scope in sorted(device.apps))),
+                         id_of(scope_key("online"))))
     add(1, group(title, scope_rows("device") + scope_rows("screen") +
                  rows("scope", "limit", "bonus", "blocked", "enabled", "result")),
         call("Limit übernehmen", "limit_minutes"), call("Zusatzzeit vergeben", "bonus_add"),
