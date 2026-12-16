@@ -378,6 +378,7 @@ async def check(hass, config, first, second, observer):
         await denied(call("number", "set_value", bonus, context))
     lock_draft = dev_a.entities["blocked"].entity_id
     assert not async_should_expose(hass, "conversation", lock_draft)
+    assert not async_should_expose(hass, "conversation", dev_a.entities["device_live_limit"].entity_id)
     await denied(call("switch", "turn_on", {"entity_id": lock_draft}, Context()))
     registry.async_update_entity(lock_draft, aliases={"Hörwelt fixture switch"})
     shared_result = await conversation.async_converse(
