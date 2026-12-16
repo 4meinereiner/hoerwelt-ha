@@ -231,6 +231,8 @@ class Snapshot(H1Entity, SensorEntity):
                 value = data.get(source)
                 if type(value) is int and value >= 0:
                     attributes[output] = round(value / 60, 1)
+            if type(data.get("blocked")) is bool:
+                attributes["manual_block_display"] = "Aktiv" if data["blocked"] else "Aus"
             remaining_key = "combined_remaining_seconds" if self.scope not in GROUPS else "remaining_seconds"
             remaining = data.get(remaining_key)
             if data.get("combined_block_reasons", data.get("block_reasons")):
