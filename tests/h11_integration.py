@@ -30,6 +30,8 @@ class Broker:
         self.retained = {}
         self.messages = []
         self.revision = defaultdict(int)
+        self.limits = defaultdict(lambda: 60)
+        self.blocked = defaultdict(bool)
 
     async def subscribed(self, hass, topic, handler, *args, **kwargs):
         self.listeners[topic].append(handler)
@@ -58,14 +60,16 @@ class Broker:
             "day": "2026-12-10", "revision": self.revision[prefix, scope], "remaining_seconds": 900,
             "combined_remaining_seconds": 900, "weekly_limits": "-,-,-,-,-,-,-",
             "total_used_seconds": 91, "total_bonus_minutes": 5, "schedule": "off", "travel_until": "off",
-            "block_reasons": [], "native_voice_warnings": False,
+            "limit_minutes": self.limits[prefix, scope], "active_base_minutes": self.limits[prefix, scope],
+            "blocked": self.blocked[prefix, scope],
+            "block_reasons": ["manual"] if self.blocked[prefix, scope] else [], "native_voice_warnings": False,
         }
 
     def live(self, prefix):
         self.send(prefix + "/availability", "online")
         self.send(prefix + "/media/device/state", self.scope(prefix, "device"))
         self.send(prefix + "/media/screen/state", self.scope(prefix, "screen"))
-        self.send(prefix + "/media/app/de.ph1b.audiobook/state", dict(self.scope(prefix, "app"),
+        self.send(prefix + "/media/app/de.ph1b.audiobook/state", dict(self.scope(prefix, "de.ph1b.audiobook"),
                   package="de.ph1b.audiobook", app="Voice", installed=True, category="hearing"))
         self.send(prefix + "/media/player/state", {"playback": "playing", "allow_control": True,
                   "supported_actions": 7, "play_allowed": True, "title": "Hörprobe"})
@@ -78,12 +82,17 @@ class Broker:
         if topic.endswith("/set/policy"):
             req = json.loads(payload)
             prefix = topic.removesuffix("/set/policy")
-            key = prefix, req["scope"]
+            scope = req["package"] if req["scope"] == "app" else req["scope"]
+            key = prefix, scope
             assert req["v"] == 1 and req["revision"] == self.revision[key]
             self.revision[key] += 1
+            if req["action"] == "limit_minutes":
+                self.limits[key] = int(req["value"])
+            if req["action"] == "blocked":
+                self.blocked[key] = req["value"] == "ON"
             self.send(prefix + "/policy_result", {"protocol": "h1", "request_id": req["request_id"],
                       "confirmed": True, "revision": self.revision[key],
-                      "applied": self.scope(prefix, req["scope"])})
+                      "applied": self.scope(prefix, scope)})
 
 
 async def ready(_hass):
@@ -165,7 +174,7 @@ async def test(config):
             from homeassistant.helpers.template import Template
 
             def activity(prefix, package, name, active=None):
-                data = dict(broker.scope(prefix, "app"), package=package, app=name, installed=True,
+                data = dict(broker.scope(prefix, package), package=package, app=name, installed=True,
                             category="hearing" if name == "Voice" else "screen")
                 if active is not None:
                     data["usage_active"] = active
@@ -199,6 +208,15 @@ async def test(config):
             assert any(c.get("type") == "media-control" and c.get("entity") == first.player.entity_id for c in overview_cards)
             assert any(c.get("type") == "custom:super-text-input" for c in overview_cards)
             assert "Öffnen:" not in str(activity_export)
+            from custom_components.hoerwelt.entities import scope_key
+            voice_key = scope_key("de.ph1b.audiobook") + "_live_limit"
+            game_key = scope_key("com.example.huehnerhockey") + "_live_limit"
+            assert first.entities["device_live_limit"].entity_id in str(overview_cards)
+            assert first.entities["screen_live_limit"].entity_id in str(overview_cards)
+            apps_view = next(v for v in activity_export["views"] if v["path"] == "h1-6")
+            assert first.entities[voice_key].entity_id in str(apps_view)
+            assert first.entities[game_key].entity_id in str(apps_view)
+            assert first.entities[voice_key].native_value == 60
             assert first.entities["device"].extra_state_attributes["remaining_minutes_display"] == "15,0 Min."
             assert "Hühnerhockey" in a_text and "Voice" in a_text and "Hedgewars" not in a_text, a_text
             assert "Hedgewars" in b_text and "Hühnerhockey" not in b_text and "Voice" not in b_text, b_text
@@ -243,6 +261,50 @@ async def test(config):
             requests = [json.loads(payload) for _, payload in broker.messages[-2:]]
             assert {r["scope"] for r in requests} == {"device", "screen"}
             assert all(r["value"] == "ON" for r in requests)
+            assert first.get("device")["blocked"] and first.get("screen")["blocked"]
+
+            unlock = dict(lock, operation="unblock_budgets")
+            count = len(broker.messages)
+            await rejects(call("manage", unlock, restricted))
+            await rejects(call("manage", unlock, Context()))
+            assert len(broker.messages) == count
+            broker.blocked[A, "de.ph1b.audiobook"] = True
+            activity(A, "de.ph1b.audiobook", "Voice", False)
+            await hass.async_block_till_done()
+            await call("manage", unlock)
+            assert not first.get("device")["blocked"] and not first.get("screen")["blocked"]
+            assert first.get("de.ph1b.audiobook")["blocked"]
+            assert {json.loads(p)["scope"] for _, p in broker.messages[-2:]} == {"device", "screen"}
+            assert all(json.loads(p)["value"] == "OFF" for _, p in broker.messages[-2:])
+
+            # Direct fields are bound to an exact scope, not the shared draft.
+            before = dict(first.drafts)
+            for key, scope, minutes in (("device_live_limit", "device", 90),
+                                        ("screen_live_limit", "screen", 25),
+                                        (voice_key, "de.ph1b.audiobook", 45)):
+                entity = first.entities[key]
+                data = {"entity_id": entity.entity_id, "value": minutes}
+                count = len(broker.messages)
+                for context in (restricted, Context()):
+                    await rejects(hass.services.async_call("number", "set_value", data,
+                                                           blocking=True, context=context))
+                assert len(broker.messages) == count
+                await hass.services.async_call("number", "set_value", data, blocking=True, context=admin)
+                topic, payload = broker.messages[-1]
+                req = json.loads(payload)
+                assert topic == A + "/set/policy" and req["action"] == "limit_minutes"
+                assert req["scope"] == (scope if scope in ("device", "screen") else "app")
+                assert req["package"] == ("" if scope in ("device", "screen") else scope)
+                assert entity.native_value == minutes
+                assert first.get(scope)["weekly_limits"] == "-,-,-,-,-,-,-"
+                assert second.get(scope)["limit_minutes"] == 60
+            assert first.drafts == before
+            assert first.get("de.ph1b.audiobook")["blocked"]
+            broker.send(A + "/availability", "offline")
+            await hass.async_block_till_done()
+            assert not first.entities["device_live_limit"].available
+            broker.live(A)
+            await hass.async_block_till_done()
 
             from custom_components.hoerwelt import async_migrate_entry
             from custom_components.hoerwelt.protocol import decode

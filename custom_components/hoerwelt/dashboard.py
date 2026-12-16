@@ -171,43 +171,41 @@ def add_device(views, device, custom_cards):
     def call(label, op, **data):
         return button(label, device, op, **data)
 
-    def scope_rows(scope):
-        key = scope_key(scope)
-        return attrs(key, [
-            ("remaining_minutes_display", "Restzeit"), ("active_base_minutes", "Tageslimit (Min.)"),
-            ("used_minutes", "Verbraucht (Min.)"), ("bonus_minutes", "Bonus (Min.)"),
-            ("grant_minutes", "Zusatzfreigabe (Min.)"), ("blocked", "Manuell gesperrt"),
-            ("combined_block_reasons" if scope in device.apps else "block_reasons", "Sperrgründe"),
-        ])
+    def limit_row(scope, name):
+        entity = id_of(scope_key(scope) + "_live_limit")
+        return [{"entity": entity, "name": name}] if entity else []
+
+    def budget_rows(scope, label):
+        return attrs(scope, [("remaining_minutes_display", label + " · übrig"),
+                             ("active_base_minutes", label + " · heute (Min.)")]) + (
+            limit_row(scope, label + " · Standardlimit") +
+            attrs(scope, [("manual_block_display", label + " · manuelle Sperre")]))
 
     title = device.entry.title
     player = device.player.entity_id if device.player else None
     online = id_of(scope_key("online"))
-    overview = [group("Gerät", ([online] if online else []) + attrs("diag", [("percent", "Akku (%)")])),
-        group("Hörzeit", attrs("device", [("remaining_minutes_display", "Restzeit"),
-            ("used_minutes", "Verbraucht (Min.)"), ("active_base_minutes", "Tageslimit (Min.)"), ("blocked", "Manuell gesperrt")])),
-        group("Bildschirmzeit", attrs("screen", [("remaining_minutes_display", "Restzeit"),
-            ("used_minutes", "Verbraucht (Min.)"), ("active_base_minutes", "Tageslimit (Min.)"), ("blocked", "Manuell gesperrt")])),
-        active_apps_card(rows(*(scope_key(scope) for scope in sorted(device.apps))), online)]
+    overview = [
+        group("Zeiten und Status", ([online] if online else []) + attrs("diag", [("percent", "Akku (%)")]) +
+              budget_rows("device", "Hörzeit") + budget_rows("screen", "Bildschirmzeit")),
+        buttons(call("+15 Min. Hören", "quick_bonus", budget="device", icon="mdi:headphones",
+                     confirm="15 Minuten Hörzeit für dieses Gerät hinzufügen?"),
+                call("+15 Min. Bildschirm", "quick_bonus", budget="screen", icon="mdi:monitor",
+                     confirm="15 Minuten Bildschirmzeit für dieses Gerät hinzufügen?")),
+        buttons(call("Beide Budgets sperren", "block_budgets", icon="mdi:lock",
+                     confirm="Beide Zeitbudgets dieses Geräts sperren? Ausgenommene Apps bleiben ausgenommen."),
+                call("Manuelle Budgetsperre aufheben", "unblock_budgets", icon="mdi:lock-open-outline",
+                     confirm="Nur die manuelle Sperre der beiden Zeitbudgets aufheben? App-Sperren, Zeitlimits und Wochenpläne bleiben wirksam.")),
+        active_apps_card(rows(*(scope_key(scope) for scope in sorted(device.apps))), online),
+    ]
     if player:
         overview.append({"type": "media-control", "entity": player})
-    overview.extend([
-        buttons(call("+15 Min. Hörzeit", "quick_bonus", budget="device", icon="mdi:headphones",
-                     confirm="15 Minuten Hörzeit für dieses Gerät hinzufügen?"),
-                call("+15 Min. Bildschirmzeit", "quick_bonus", budget="screen", icon="mdi:monitor",
-                     confirm="15 Minuten Bildschirmzeit für dieses Gerät hinzufügen?")),
-        call("Hör- und Bildschirmzeit sperren", "block_budgets", icon="mdi:lock",
-             confirm="Beide Zeitbudgets dieses Geräts sperren? Ausgenommene Apps bleiben ausgenommen."),
-        {"type": "markdown", "content": "Die gemeinsame Budgetsperre erfasst keine ausgenommenen Apps. "
-         "Einzelne Sperren werden in der Zeitverwaltung verwaltet."},
-        group("Letzter Regelauftrag", rows("result")),
-        input_card(id_of("message"), device, custom_cards),
-    ])
+    overview.append(input_card(id_of("message"), device, custom_cards))
     add("Übersicht", *overview)
-    add("Zeitverwaltung", group(title, scope_rows("device") + scope_rows("screen") +
-                 rows("scope", "limit", "bonus", "blocked", "enabled", "result")),
-        call("Limit übernehmen", "limit_minutes"), call("Zusatzzeit vergeben", "bonus_add"),
-        call("Manuelle Sperre übernehmen", "blocked"), call("Tageslimit-Hauptschalter übernehmen", "limits_enabled"))
+    add("Zeitverwaltung", group("Zusatzzeit und erweiterte Regeln", rows("scope", "bonus", "blocked", "enabled", "result")),
+        {"type": "markdown", "content": "Standardlimits direkt in Übersicht oder Apps einstellen (0 = unbegrenzt; andere Regeln gelten weiterhin). "
+         "Für abweichende Zusatzzeit oder einzelne manuelle Sperren hier den Regelbereich auswählen und den Auftrag bestätigen."},
+        buttons(call("Zusatzzeit vergeben", "bonus_add"), call("Manuelle Sperre übernehmen", "blocked")),
+        call("Tageslimit-Hauptschalter übernehmen", "limits_enabled"))
     add("Zeitverwaltung", group(title, rows("scope", "week", "windows", "travel", "source_day", "target_day", "result") +
                  attrs("device", [("weekly_limits", "Hörbudgets Mo–So"), ("schedule", "Hörzeitfenster")]) +
                  attrs("screen", [("weekly_limits", "Bildschirmbudgets Mo–So"), ("schedule", "Bildschirmzeitfenster")])),
@@ -229,12 +227,29 @@ def add_device(views, device, custom_cards):
         heading("Schnelltexte", "mdi:message-text-outline"),
         *(input_card(id_of(f"quick_{i}"), device, custom_cards, quick=i) for i in range(1, 7)),
         group("Automatische Ansagen", rows("warn", *notice_controls)))
-    add("Apps", group(title, rows("scope", "category", "limit", "bonus", "blocked", "result")),
-        call("Kategorie übernehmen", "category"), call("App-Limit übernehmen", "limit_minutes"),
-        call("App-Zusatzzeit vergeben", "bonus_add"), call("App-Sperre übernehmen", "blocked"),
-        *(group(name, scope_rows(scope) + attrs(scope_key(scope), [
-            ("category", "Kategorie"), ("installed", "Eingerichtet"), ("schedule", "Wochenfenster"),
-        ])) for scope, name in sorted(device.apps.items()) if id_of(scope_key(scope))))
+    app_cards = []
+    for category, label in (("hearing", "Hör-Apps"), ("screen", "Bildschirm-Apps"),
+                            ("other", "Ausgenommen / nicht zugeordnet")):
+        app_rows = []
+        for pkg, name in sorted(device.apps.items(), key=lambda item: (item[1].casefold(), item[0])):
+            actual = device.get(pkg).get("category")
+            classified = actual if actual in ("hearing", "screen") else "other"
+            key = scope_key(pkg)
+            if classified != category or not id_of(key):
+                continue
+            app_rows.extend([{"type": "section", "label": name}])
+            app_rows.extend(attrs(key, [("remaining_minutes_display", "Nutzbare Restzeit"),
+                                        ("active_base_minutes", "Limit heute (Min.)")]))
+            app_rows.extend(limit_row(pkg, "Standardlimit (0 = unbegrenzt)"))
+            app_rows.extend(attrs(key, [("manual_block_display", "Manuelle App-Sperre")]))
+        if app_rows:
+            app_cards.append(group(label, app_rows))
+    add("Apps", *app_cards,
+        {"type": "markdown", "content": "Standardlimit = dauerhafter Basiswert. Wochenpläne können das heutige Limit ändern. "
+         "Die nutzbare Restzeit berücksichtigt auch das jeweilige Gerätebudget. Kategoriegruppen entsprechen dem Exportzeitpunkt."},
+        group("Erweiterte App-Regeln", rows("scope", "category", "bonus", "blocked", "result")),
+        buttons(call("Kategorie übernehmen", "category"), call("App-Zusatzzeit vergeben", "bonus_add")),
+        call("App-Sperre übernehmen", "blocked"))
     add("System", group(title, rows("teams") + attrs("teams", [
         ("prepared", "Eingerichtet"), ("supervised", "Lokal beaufsichtigt"),
         ("screen_exempt", "Von Bildschirmzeit ausgenommen"), ("microphone", "Mikrofonrecht"),
