@@ -14,7 +14,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from .dashboard import render
 from .runtime import ACTIONS, DOMAIN, QUICK, TEAMS, copy_day, require_parent
 
-OTHER = {"week_load", "week_copy", "open", "brightness", "volume", "speak", "stop", "pause_all", "quick_bonus", "block_budgets"}
+OTHER = {"week_load", "week_copy", "open", "brightness", "volume", "speak", "stop", "pause_all", "quick_bonus", "block_budgets", "unblock_budgets"}
 MANAGE = vol.Schema({
     vol.Required("device"): str,
     vol.Required("operation"): vol.In(ACTIONS | OTHER),
@@ -103,14 +103,15 @@ async def execute(origin, target, request, draft, devices):
             raise HomeAssistantError("Zeitbudget fehlt.")
         await target.send_policy(budget, "bonus_add", 15)
         return
-    if operation == "block_budgets":
-        # Never clear existing manual restrictions; exempt apps are not covered.
-        results = await asyncio.gather(*(target.send_policy(budget, "blocked", "ON")
+    if operation in ("block_budgets", "unblock_budgets"):
+        # Only the two explicit manual budget flags; app rules, schedules and limits are untouched.
+        value = "ON" if operation == "block_budgets" else "OFF"
+        results = await asyncio.gather(*(target.send_policy(budget, "blocked", value)
                                         for budget in ("device", "screen")), return_exceptions=True)
         errors = [f"{budget}: {result}" for budget, result in zip(("Hörzeit", "Bildschirmzeit"), results)
                   if isinstance(result, Exception)]
         if errors:
-            raise HomeAssistantError("Budgetsperre nicht vollständig bestätigt: " + "; ".join(errors))
+            raise HomeAssistantError("Änderung der Budgetsperre nicht vollständig bestätigt: " + "; ".join(errors))
         return
     if operation in ACTIONS:
         if operation == "limits_enabled":
