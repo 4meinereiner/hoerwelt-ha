@@ -1,6 +1,11 @@
 dashboard:
   name: Elternzentrale exportieren
-  description: Erzeugt die neun Ansichten mit den aktuellen Entitäts-IDs zum Kopieren in den Dashboard-Rohkonfigurationseditor.
+  description: Erzeugt sechs responsive Ansichten mit aktuellen Entitäts-IDs für den Rohkonfigurationseditor.
+  fields:
+    custom_cards:
+      default: true
+      selector:
+        boolean:
 manage:
   name: Hörwelt verwalten
   description: Führt einen bestätigten Elternauftrag für einen Dashboard-Entwurf aus.

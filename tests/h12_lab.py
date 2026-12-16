@@ -394,7 +394,7 @@ async def check(hass, config, first, second, observer):
     print("PASS Assist: protected switch is excluded from default exposure and a shared text request cannot change it")
     await denied(call("mqtt", "publish", {"topic": "fixture/disabled", "payload": "probe"}, normal))
     result = await call("hoerwelt", "dashboard", {}, admin, response=True)
-    assert len(result["views"]) == 9
+    assert len(result["views"]) == 6
     await call("number", "set_value", bonus, admin)
     assert dev_a.drafts["bonus"] == 15
     async with aiohttp.ClientSession() as session:
