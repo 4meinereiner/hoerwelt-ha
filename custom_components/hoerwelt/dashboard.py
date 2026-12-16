@@ -171,15 +171,6 @@ def add_device(views, device, custom_cards):
     def call(label, op, **data):
         return button(label, device, op, **data)
 
-    def scope_rows(scope):
-        key = scope_key(scope)
-        return attrs(key, [
-            ("remaining_minutes_display", "Restzeit"), ("active_base_minutes", "Tageslimit (Min.)"),
-            ("used_minutes", "Verbraucht (Min.)"), ("bonus_minutes", "Bonus (Min.)"),
-            ("grant_minutes", "Zusatzfreigabe (Min.)"), ("blocked", "Manuell gesperrt"),
-            ("combined_block_reasons" if scope in device.apps else "block_reasons", "Sperrgründe"),
-        ])
-
     def limit_row(scope, name):
         entity = id_of(scope_key(scope) + "_live_limit")
         return [{"entity": entity, "name": name}] if entity else []
@@ -188,7 +179,7 @@ def add_device(views, device, custom_cards):
         return attrs(scope, [("remaining_minutes_display", label + " · übrig"),
                              ("active_base_minutes", label + " · heute (Min.)")]) + (
             limit_row(scope, label + " · Standardlimit") +
-            attrs(scope, [("blocked", label + " · manuelle Sperre")]))
+            attrs(scope, [("manual_block_display", label + " · manuelle Sperre")]))
 
     title = device.entry.title
     player = device.player.entity_id if device.player else None
@@ -250,7 +241,7 @@ def add_device(views, device, custom_cards):
             app_rows.extend(attrs(key, [("remaining_minutes_display", "Nutzbare Restzeit"),
                                         ("active_base_minutes", "Limit heute (Min.)")]))
             app_rows.extend(limit_row(pkg, "Standardlimit (0 = unbegrenzt)"))
-            app_rows.extend(attrs(key, [("blocked", "Manuelle App-Sperre")]))
+            app_rows.extend(attrs(key, [("manual_block_display", "Manuelle App-Sperre")]))
         if app_rows:
             app_cards.append(group(label, app_rows))
     add("Apps", *app_cards,
