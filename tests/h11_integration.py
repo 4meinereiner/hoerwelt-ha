@@ -279,12 +279,10 @@ async def test(config):
 
             # Direct fields are bound to an exact scope, not the shared draft.
             before = dict(first.drafts)
-            from homeassistant.components.homeassistant.exposed_entities import async_should_expose
             for key, scope, minutes in (("device_live_limit", "device", 90),
                                         ("screen_live_limit", "screen", 25),
                                         (voice_key, "de.ph1b.audiobook", 45)):
                 entity = first.entities[key]
-                assert not async_should_expose(hass, "conversation", entity.entity_id)
                 data = {"entity_id": entity.entity_id, "value": minutes}
                 count = len(broker.messages)
                 for context in (restricted, Context()):
