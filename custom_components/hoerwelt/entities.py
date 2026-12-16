@@ -8,6 +8,7 @@ from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.text import TextEntity
 from homeassistant.helpers.entity import Entity, EntityCategory
+from homeassistant.exceptions import HomeAssistantError
 
 from .runtime import DOMAIN, NOTICES, announcement_key, require_parent
 
@@ -101,6 +102,40 @@ class ControlNumber(ParentControl, NumberEntity):
 
     async def async_set_native_value(self, value):
         await self.put(int(value))
+
+
+class LiveLimit(ParentControl, NumberEntity):
+    """Actual device standard limit, never an unrelated shared draft."""
+
+    _attr_mode = NumberMode.BOX
+    _attr_native_step = 1
+    _attr_native_min_value = 0
+    _attr_native_max_value = 1440
+    _attr_native_unit_of_measurement = "min"
+
+    def __init__(self, device, scope, label):
+        super().__init__(device, scope_key(scope) + "_live_limit", label + " · Standardlimit")
+        self.scope = scope
+
+    @property
+    def available(self):
+        state = self.device.get(self.scope)
+        return (self.scope in ("device", "screen") or self.scope in self.device.apps) and (
+            type(state.get("revision")) is int and type(state.get("limit_minutes")) is int
+            and 0 <= state["limit_minutes"] <= 1440)
+
+    @property
+    def native_value(self):
+        return self.device.get(self.scope).get("limit_minutes") if self.available else None
+
+    async def async_set_native_value(self, value):
+        context = self._parent_context
+        self._parent_context = None
+        await require_parent(self.hass, context)
+        if not self.available or type(value) not in (int, float) or not 0 <= value <= 1440 or value != int(value):
+            raise HomeAssistantError("Aktueller Regelstand und ganze Minuten von 0 bis 1440 erforderlich.")
+        if value != self.native_value:
+            await self.device.send_policy(self.scope, "limit_minutes", int(value))
 
 
 class ControlSwitch(ParentControl, SwitchEntity):
