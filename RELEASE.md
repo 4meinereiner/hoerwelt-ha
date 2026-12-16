@@ -1,9 +1,7 @@
-# Hörwelt 0.3.6 – Dashboard 2.0
+# Hörwelt 0.3.7 – mobile Zeitverwaltung
 
-- Sechs responsive Sections-Ansichten, aktive Apps und bestehender Medienplayer in der Übersicht.
-- Admin-geschützte feste +15-Minuten-Aufträge und gemeinsame Hör-/Bildschirmbudgetsperre (keine Sperre ausgenommener Apps).
-- Direkte Durchsage und Schnelltexte mit Super Text Input; übermittelt den eingegebenen Text statt eines möglicherweise veralteten Entwurfs.
-- Statistik-Controller, getrennte Budgets und App-Verteilung, Verlauf, Minutenumrechnung aus unveränderten kumulativen Zählern. App-Kategorien beziehen sich auf den Exportzeitpunkt.
-- Optionaler nativer Export ohne Custom Cards. Historische native Diagramme weiterhin in Sekunden.
-- Keine Android-, MQTT- oder Statistikmigration. Erneuter Export erforderlich; vorhandene eigene Dashboard-Konfiguration vorher sichern.
-- Browser- und Geräteabnahme erforderlich.
+- Kompakte Übersicht: Restzeiten, heutige Limits, direkt bearbeitbare Standardlimits für Hör-/Bildschirmzeit, +15 Minuten, separate bestätigte manuelle Budgetsperr-Aktionen, aktiver App-Status, Medienplayer und Durchsage.
+- App-Seite: nach Zeitkategorie gruppierte Apps mit eigenen Restzeit- und Standardlimit-Feldern. Erweiterte Regeln bleiben getrennt verfügbar.
+- Direkt bearbeitbare Zahlenentitäten sind an genau ein Gerät und einen Regelbereich gebunden und lesen den bestätigten Gerätestand. Änderungen nutzen das bestehende revisionsgeprüfte Protokoll und die bestehende serverseitige Administratorprüfung. Kein Zurücksetzen anderer Regeln oder Wochenpläne.
+- Keine Android-, MQTT- oder Statistikmigration. Erneuter Dashboard-Export erforderlich; eigene Dashboard-Anpassungen vorher sichern. Statistik und Custom Cards aus 0.3.6 bleiben erhalten.
+- Automatisierte Integrations- und Rechteprüfungen ergänzt. Praktische mobile Browser- und Geräteabnahme bleibt erforderlich.
