@@ -1,3 +1,7 @@
+# HA 0.3.8 – Testkandidat
+
+Basis v0.3.7, `3b8f8932e3ecfbaf85509ac7d16b08ed72043ed6`. Lokal Python-Kompilierung, Flow-Übersetzungsprüfung, drei Protokoll- und ein MediaPlayer-Test erfolgreich. Vollständige Suite lokal nicht ausführbar (Home Assistant Core/Docker fehlt, Announcement-Import abgebrochen). CI und reale Geräte-/Frontend-Abnahme offen. Neue Integrationstests: exakte Ziel-IDs, Admin-Check, unabhängige Gruppenaufträge, neuer Zeitabzug, Komplettsperre, Erhalt App-Sperre, Live-Kategorie, ältere Android-Versionen. Browser/Handy: native und Custom-Card-Variante, Zielwechsel, Bestätigung, Offline, beide Geräte, App-Änderungen/Statistiken und Re-Export. Keine produktive Änderung.
+
 # Praktischer Test · HA-Adapter 0.1.0 · 09.12.2026
 
 Quelle: Nutzerbericht, Screenshot der Standard-Medienansicht und tatsächlich empfangene MQTT-Nachrichten. Installationsstand aus [Commit 4eb16be](https://github.com/4meinereiner/hoerwelt-ha/commit/4eb16be724d3fdbbbdb221610f12654c8072977f). Kein angeschlossenes Samsung während dieser Prüfung; keine Android-Regeldurchsetzung nachgewiesen.

@@ -1,7 +1,7 @@
 name: Hörwelt HA validation and release
 on:
   push:
-    branches: [main, 'security/**']
+    branches: [main, 'security/**', 'feature/0.3.8-central']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -72,7 +72,7 @@ jobs:
           HA_SERIES: ${{ matrix.core }}
         run: bash tests/run-h12-lab.sh "$HA_SERIES" "$PWD/.upgrade-baseline" "$PWD/.upgrade-intermediate"
   acceptance-package:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/security/h1.1'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/security/h1.1' || github.ref == 'refs/heads/feature/0.3.8-central')
     needs: [test, manifest, security-lint, broker-lab]
     runs-on: ubuntu-latest
     steps:

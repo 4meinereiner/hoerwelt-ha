@@ -21,7 +21,7 @@ from homeassistant.setup import async_setup_component
 
 A = "freekiosk/hoerwelt-0123456789abcdef_hw03"
 B = "freekiosk/hoerwelt-1123456789abcdef_hw03"
-VIEW_COUNT = 6
+VIEW_COUNT = 7
 
 
 class Broker:
@@ -32,6 +32,9 @@ class Broker:
         self.revision = defaultdict(int)
         self.limits = defaultdict(lambda: 60)
         self.blocked = defaultdict(bool)
+        self.device_locked = defaultdict(bool)
+        self.deducted = defaultdict(int)
+        self.categories = defaultdict(lambda: "hearing")
 
     async def subscribed(self, hass, topic, handler, *args, **kwargs):
         self.listeners[topic].append(handler)
@@ -62,6 +65,8 @@ class Broker:
             "total_used_seconds": 91, "total_bonus_minutes": 5, "schedule": "off", "travel_until": "off",
             "limit_minutes": self.limits[prefix, scope], "active_base_minutes": self.limits[prefix, scope],
             "blocked": self.blocked[prefix, scope],
+            "device_locked": self.device_locked[prefix], "deducted_seconds": self.deducted[prefix, scope],
+            "category": self.categories[prefix, scope],
             "block_reasons": ["manual"] if self.blocked[prefix, scope] else [], "native_voice_warnings": False,
         }
 
@@ -90,6 +95,12 @@ class Broker:
                 self.limits[key] = int(req["value"])
             if req["action"] == "blocked":
                 self.blocked[key] = req["value"] == "ON"
+            if req["action"] == "device_lock":
+                self.device_locked[prefix] = req["value"] == "ON"
+            if req["action"] == "bonus_subtract":
+                self.deducted[key] += 60 * int(req["value"])
+            if req["action"] == "category":
+                self.categories[key] = req["value"]
             self.send(prefix + "/policy_result", {"protocol": "h1", "request_id": req["request_id"],
                       "confirmed": True, "revision": self.revision[key],
                       "applied": self.scope(prefix, scope)})
@@ -204,7 +215,8 @@ async def test(config):
             assert all(len(c["entities"]) == 1 for c in pies)
             native = await call("dashboard", {"custom_cards": False}, response=True)
             assert "custom:" not in str(native)
-            overview_cards = activity_export["views"][0]["sections"][0]["cards"]
+            first_view = next(v for v in activity_export["views"] if v["path"] == "geraet-" + first.entry.entry_id)
+            overview_cards = first_view["sections"][0]["cards"]
             assert any(c.get("type") == "media-control" and c.get("entity") == first.player.entity_id for c in overview_cards)
             assert any(c.get("type") == "custom:super-text-input" for c in overview_cards)
             assert "Öffnen:" not in str(activity_export)
@@ -213,9 +225,14 @@ async def test(config):
             game_key = scope_key("com.example.huehnerhockey") + "_live_limit"
             assert first.entities["device_live_limit"].entity_id in str(overview_cards)
             assert first.entities["screen_live_limit"].entity_id in str(overview_cards)
-            apps_view = next(v for v in activity_export["views"] if v["path"] == "h1-6")
+            apps_view = first_view
             assert first.entities[voice_key].entity_id in str(apps_view)
             assert first.entities[game_key].entity_id in str(apps_view)
+            assert first.entities[scope_key("de.ph1b.audiobook") + "_live_category"].entity_id in str(apps_view)
+            assert second.entities[voice_key].entity_id not in str(apps_view)
+            quick_cards = activity_export["views"][0]["sections"][2]["cards"]
+            assert sum(c.get("type") == "conditional" for c in quick_cards) == 3
+            assert "Beide" in str(quick_cards) and "lock_device" in str(quick_cards)
             assert first.entities[voice_key].native_value == 60
             assert first.entities["device"].extra_state_attributes["remaining_minutes_display"] == "15,0 Min."
             assert "Hühnerhockey" in a_text and "Voice" in a_text and "Hedgewars" not in a_text, a_text
@@ -276,6 +293,55 @@ async def test(config):
             assert first.get("de.ph1b.audiobook")["blocked"]
             assert {json.loads(p)["scope"] for _, p in broker.messages[-2:]} == {"device", "screen"}
             assert all(json.loads(p)["value"] == "OFF" for _, p in broker.messages[-2:])
+
+            # New operations use the existing administrator/revision contract and exact target IDs.
+            both = [first.entry.entry_id, second.entry.entry_id]
+            target_select = first.entities["quick_target"]
+            assert target_select.current_option == "Bitte wählen"
+            select_args = {"entity_id": target_select.entity_id, "option": "Beide"}
+            await rejects(hass.services.async_call("select", "select_option", select_args, blocking=True, context=restricted))
+            await hass.services.async_call("select", "select_option", select_args, blocking=True, context=admin)
+            assert target_select.current_option == "Beide"
+            locked = {"device": first.entry.entry_id, "operation": "lock_device", "targets": both}
+            count = len(broker.messages)
+            await rejects(call("manage", locked, restricted))
+            assert len(broker.messages) == count
+            await call("manage", locked)
+            assert broker.device_locked[A] and broker.device_locked[B]
+            await call("manage", dict(locked, operation="unlock_device", targets=[second.entry.entry_id]))
+            assert broker.device_locked[A] and not broker.device_locked[B]
+            await call("manage", dict(locked, operation="unlock_device", targets=[first.entry.entry_id]))
+            assert broker.blocked[A, "de.ph1b.audiobook"]
+            adjust = {"device": first.entry.entry_id, "operation": "quick_adjust", "budget": "device",
+                      "minutes": -5, "targets": both}
+            await rejects(call("manage", adjust, restricted))
+            await call("manage", adjust)
+            assert broker.deducted[A, "device"] == broker.deducted[B, "device"] == 300
+            await call("manage", {"device": first.entry.entry_id, "operation": "quick_adjust",
+                                  "package": "de.ph1b.audiobook", "minutes": -15})
+            assert broker.deducted[A, "de.ph1b.audiobook"] == 900
+            assert broker.deducted[B, "de.ph1b.audiobook"] == 0
+            category = first.entities[scope_key("de.ph1b.audiobook") + "_live_category"]
+            args = {"entity_id": category.entity_id, "option": "Ausgenommen"}
+            await rejects(hass.services.async_call("select", "select_option", args, blocking=True, context=restricted))
+            await hass.services.async_call("select", "select_option", args, blocking=True, context=admin)
+            assert category.current_option == "Ausgenommen"
+            assert broker.categories[B, "de.ph1b.audiobook"] == "hearing"
+            # Old Android builds remain usable but must not receive unsupported actions.
+            old = broker.scope(B, "device")
+            old.pop("device_locked")
+            old.pop("deducted_seconds")
+            broker.send(B + "/media/device/state", old)
+            before_messages = len(broker.messages)
+            try:
+                await call("manage", dict(locked, targets=[second.entry.entry_id]))
+            except HomeAssistantError:
+                pass
+            else:
+                raise AssertionError("Old Android accepted new device lock")
+            assert len(broker.messages) == before_messages
+            broker.live(B)
+            await hass.async_block_till_done()
 
             # Direct fields are bound to an exact scope, not the shared draft.
             before = dict(first.drafts)
