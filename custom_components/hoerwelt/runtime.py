@@ -20,7 +20,7 @@ from .protocol import decode, device_id, number
 DOMAIN = "hoerwelt"
 APP = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+")
 TEAMS = "com.microsoft.teams"
-ACTIONS = {"limit_minutes", "bonus_add", "blocked", "limits_enabled", "week_profile", "travel_until", "category"}
+ACTIONS = {"device_lock", "bonus_subtract", "limit_minutes", "bonus_add", "blocked", "limits_enabled", "week_profile", "travel_until", "category"}
 QUICK = ("Das Essen ist fertig.", "Bitte Zähne putzen.", "Zeit zum Schlafen.",
          "Bitte nach unten kommen.", "Noch zehn Minuten.", "Bitte das Hörspiel beenden.")
 NOTICES = {
@@ -45,6 +45,19 @@ async def require_parent(hass, context):
     user = await hass.auth.async_get_user(context.user_id) if context and context.user_id else None
     if user is None or not user.is_active or not user.is_admin:
         raise Unauthorized()
+
+
+NO_TARGET = "Bitte wählen"
+
+
+def target_options(devices):
+    ordered = sorted(devices, key=lambda d: (d.entry.title.casefold(), d.entry.entry_id))
+    options = {NO_TARGET: ()}
+    for index, device in enumerate(ordered, 1):
+        options[f"Handy {index} · {device.entry.title}"] = (device.entry.entry_id,)
+    if len(ordered) > 1:
+        options["Beide" if len(ordered) == 2 else "Alle"] = tuple(d.entry.entry_id for d in ordered)
+    return options
 
 
 def copy_day(limits, windows, source, target):
@@ -72,6 +85,7 @@ class Device:
         self.device_info = shared_device_info(hass, self.ident, entry.title)
         self.store = Store(hass, 1, f"hoerwelt.h11.{self.ident}")
         self.drafts = {}
+        self.quick_targets = ()
         self.baseline = None
         self.last_notice = {}
         self.states = {}
@@ -232,6 +246,10 @@ class Device:
             raise HomeAssistantError("Teams ist keine Hör-App.")
         async with self.locks[scope]:
             state = self.get(scope)
+            if action == "device_lock" and (scope != "device" or type(state.get("device_locked")) is not bool):
+                raise HomeAssistantError("Komplettsperre benötigt Android Build 87 oder neuer.")
+            if action == "bonus_subtract" and type(state.get("deducted_seconds")) is not int:
+                raise HomeAssistantError("Zeitabzug benötigt Android Build 87 oder neuer.")
             rev = state.get("revision")
             day = state.get("day")
             if type(rev) is not int or not isinstance(day, str):

@@ -14,15 +14,16 @@ from homeassistant.helpers.service import async_register_admin_service
 from .dashboard import render
 from .runtime import ACTIONS, DOMAIN, QUICK, TEAMS, copy_day, require_parent
 
-OTHER = {"week_load", "week_copy", "open", "brightness", "volume", "speak", "stop", "pause_all", "quick_bonus", "block_budgets", "unblock_budgets"}
+OTHER = {"quick_adjust", "lock_device", "unlock_device", "app_block", "app_unblock", "week_load", "week_copy", "open", "brightness", "volume", "speak", "stop", "pause_all", "quick_bonus", "block_budgets", "unblock_budgets"}
 MANAGE = vol.Schema({
     vol.Required("device"): str,
-    vol.Required("operation"): vol.In(ACTIONS | OTHER),
+    vol.Required("operation"): vol.In((ACTIONS - {"device_lock"}) | OTHER),
     vol.Optional("targets"): [str],
     vol.Optional("source"): str,
     vol.Optional("package"): str,
     vol.Optional("quick"): vol.All(vol.Coerce(int), vol.Range(min=1, max=6)),
     vol.Optional("budget"): vol.In(("device", "screen")),
+    vol.Optional("minutes"): vol.All(int, vol.Range(min=-1440, max=1440)),
     vol.Optional("text"): vol.All(str, vol.Length(min=1, max=200)),
 })
 SPEAK = vol.Schema({
@@ -97,6 +98,26 @@ async def execute(origin, target, request, draft, devices):
         origin.set_draft("week", limits)
         origin.set_draft("windows", windows)
         return
+    if operation in ("lock_device", "unlock_device"):
+        await target.send_policy("device", "device_lock", "ON" if operation == "lock_device" else "OFF")
+        return
+    if operation in ("quick_adjust", "app_block", "app_unblock"):
+        package, budget = request.get("package"), request.get("budget")
+        if package and budget or not package and not budget:
+            raise HomeAssistantError("Genau einen Regelbereich angeben.")
+        scope = package or budget
+        if package and (target is not origin or package not in target.apps):
+            raise HomeAssistantError("App ist nicht für dieses Gerät freigegeben.")
+        if operation == "quick_adjust":
+            minutes = request.get("minutes")
+            if type(minutes) is not int or minutes == 0 or abs(minutes) > 1440:
+                raise HomeAssistantError("Ganze Minuten ungleich null erforderlich.")
+            await target.send_policy(scope, "bonus_add" if minutes > 0 else "bonus_subtract", abs(minutes))
+        else:
+            if not package:
+                raise HomeAssistantError("Eine App auswählen.")
+            await target.send_policy(scope, "blocked", "ON" if operation == "app_block" else "OFF")
+        return
     if operation == "quick_bonus":
         budget = request.get("budget")
         if budget not in ("device", "screen"):
@@ -118,6 +139,7 @@ async def execute(origin, target, request, draft, devices):
             scope = "device"
         value = {
             "limit_minutes": draft.get("limit", 60), "bonus_add": draft.get("bonus", 10),
+            "bonus_subtract": draft.get("bonus", 10),
             "blocked": "ON" if draft.get("blocked") else "OFF",
             "limits_enabled": "ON" if draft.get("enabled", True) else "OFF",
             "category": draft.get("category", "screen"),

@@ -3,14 +3,13 @@
 import json
 
 from .entities import scope_key
-from .runtime import NOTICES
+from .runtime import NO_TARGET, NOTICES, QUICK, target_options
 
 VIEWS = (
     ("Übersicht", "h1-1", "mdi:home-outline"),
     ("Zeitverwaltung", "h1-2", "mdi:clock-outline"),
     ("Durchsagen", "h1-5", "mdi:bullhorn-outline"),
     ("Statistik", "h1-8", "mdi:chart-donut"),
-    ("Apps", "h1-6", "mdi:apps"),
     ("System", "h1-9", "mdi:cog-outline"),
 )
 SYNC = "hoerwelt-statistik"
@@ -44,6 +43,16 @@ def button(label, device, operation, *, icon=None, confirm=None, **data):
 
 def buttons(*cards):
     return {"type": "grid", "columns": 2, "square": False, "cards": list(cards)}
+
+
+def adjust_cards(device, scope, label, *, targets=None, increments=(-15, -5, 5, 15)):
+    args = {"budget": scope} if scope in ("device", "screen") else {"package": scope}
+    if targets:
+        args["targets"] = targets
+    return {"type": "grid", "columns": len(increments), "square": False, "cards": [
+        button(f"{n:+d} Min.", device, "quick_adjust", minutes=n,
+               confirm=f"{label}: {n:+d} Minuten für das angezeigte Ziel?", **args)
+        for n in increments]}
 
 
 def input_card(entity, device, custom, quick=None, targets=None):
@@ -91,6 +100,14 @@ def stat_card(title, entries, custom, *, pie=False, stacked=False):
 def render(devices, custom_cards=True):
     views = {title: {"title": title, "path": path, "icon": icon, "type": "sections",
                      "max_columns": 2, "sections": []} for title, path, icon in VIEWS}
+    overview = views.pop("Übersicht")
+    ordered = sorted(devices, key=lambda d: (d.entry.title.casefold(), d.entry.entry_id))
+    details = {"device:" + d.entry.entry_id: {
+        "title": d.entry.title, "path": "geraet-" + d.entry.entry_id, "icon": "mdi:cellphone",
+        "type": "sections", "max_columns": 2, "sections": []} for d in ordered}
+    views["Zeitverwaltung"]["title"] = "Wochenplanung"
+    views["Durchsagen"]["title"] = "Durchsage-Einstellungen"
+    views = {"Übersicht": overview, **details, **views}
     intro = {"type": "markdown", "content": (
         "App-Verteilung nach **Kategorie beim Export**; Kategorieänderungen sind historisch nicht "
         "rekonstruierbar. Parallele Hör-Apps können sich zeitlich überschneiden. "
@@ -104,8 +121,10 @@ def render(devices, custom_cards=True):
     else:
         section(views["Statistik"], [intro, {"type": "markdown", "content":
             "Native Alternative: 7-Tage-Statistik in Sekunden; historische Zähler bleiben unverändert."}], wide=True)
-    for device in devices:
+    for device in ordered:
         add_device(views, device, custom_cards)
+    if ordered:
+        central_controls(views["Übersicht"], ordered, custom_cards)
     if len(devices) >= 2:
         first = devices[0]
         all_ids = [device.entry.entry_id for device in devices]
@@ -114,6 +133,53 @@ def render(devices, custom_cards=True):
             input_card(message.entity_id if message else None, first, custom_cards, targets=all_ids),
             button("Alle Durchsagen stoppen", first, "stop", icon="mdi:stop", targets=all_ids)], wide=True)
     return {"title": "Hörwelt Elternzentrale", "views": list(views.values())}
+
+
+def central_controls(view, devices, custom_cards):
+    # A conditional card is selected by the native HA select entity, but each action
+    # carries immutable concrete target IDs. No shared mutable server-side target lookup.
+    origin = devices[0]
+    target_entity = origin.entities.get("quick_target")
+    if target_entity is None:
+        return
+    by_id = {d.entry.entry_id: d for d in devices}
+    cards = [heading("Schnellsteuerung", "mdi:remote"),
+             group("Ziel", [target_entity.entity_id])]
+    for label, ids in target_options(devices).items():
+        if label == NO_TARGET:
+            continue
+        targets = list(ids)
+        names = ", ".join(by_id[key].entry.title for key in ids)
+        message = origin.entities.get("message")
+        controls = [
+            heading("Ziel: " + names, "mdi:cellphone"),
+            buttons(button("Handy sperren", origin, "lock_device", icon="mdi:lock",
+                           confirm=f"{names}: alle Kinder-Apps sperren, auch ausgenommene?", targets=targets),
+                    button("Handy freigeben", origin, "unlock_device", icon="mdi:lock-open-outline",
+                           confirm=f"{names}: Komplettsperre aufheben? Andere Regeln bleiben aktiv.", targets=targets)),
+            heading("Hörzeit", "mdi:headphones"),
+            adjust_cards(origin, "device", names + " · Hörzeit", targets=targets),
+            heading("Bildschirmzeit", "mdi:monitor"),
+            adjust_cards(origin, "screen", names + " · Bildschirmzeit", targets=targets),
+            heading("Durchsagen", "mdi:bullhorn-outline"),
+            input_card(message.entity_id if message else None, origin, custom_cards, targets=targets),
+            buttons(button("Medien pausieren", origin, "pause_all", icon="mdi:pause", targets=targets),
+                    button("Durchsage stoppen", origin, "stop", icon="mdi:stop", targets=targets)),
+        ]
+        # The shown label and sent text are the same export-time value; no mismatch
+        # if a parent subsequently edits an announcement draft on another client.
+        quick = []
+        for i, default in enumerate(QUICK, 1):
+            message_text = origin.drafts.get(f"quick_{i}") or default
+            if message_text.strip():
+                quick.append(button(message_text, origin, "speak", icon="mdi:message-text-outline",
+                                    targets=targets, text=message_text))
+        if quick:
+            controls.append(buttons(*quick))
+        cards.append({"type": "conditional", "conditions": [
+            {"condition": "state", "entity": target_entity.entity_id, "state": label}],
+            "card": {"type": "vertical-stack", "cards": [card for card in controls if card]}})
+    section(view, cards, wide=True)
 
 
 def active_apps_card(entity_ids, online_id):
@@ -184,13 +250,25 @@ def add_device(views, device, custom_cards):
     title = device.entry.title
     player = device.player.entity_id if device.player else None
     online = id_of(scope_key("online"))
+    detail = "device:" + device.entry.entry_id
+    compact_rows = ([online] if online else []) + attrs("diag", [("percent", "Akku (%)")]) + (
+        attrs("device", [("device_lock_display", "Handysperre"), ("remaining_minutes_display", "Hörzeit übrig")]) +
+        attrs("screen", [("remaining_minutes_display", "Bildschirmzeit übrig")]))
+    add("Übersicht", group("Status", compact_rows),
+        active_apps_card(rows(*(scope_key(scope) for scope in sorted(device.apps))), online),
+        {"type": "button", "name": "Gerät öffnen", "icon": "mdi:cellphone",
+         "tap_action": {"action": "navigate", "navigation_path": "geraet-" + device.entry.entry_id},
+         "hold_action": {"action": "none"}})
     overview = [
         group("Zeiten und Status", ([online] if online else []) + attrs("diag", [("percent", "Akku (%)")]) +
-              budget_rows("device", "Hörzeit") + budget_rows("screen", "Bildschirmzeit")),
-        buttons(call("+15 Min. Hören", "quick_bonus", budget="device", icon="mdi:headphones",
-                     confirm="15 Minuten Hörzeit für dieses Gerät hinzufügen?"),
-                call("+15 Min. Bildschirm", "quick_bonus", budget="screen", icon="mdi:monitor",
-                     confirm="15 Minuten Bildschirmzeit für dieses Gerät hinzufügen?")),
+              budget_rows("device", "Hörzeit") + budget_rows("screen", "Bildschirmzeit") +
+              attrs("device", [("device_lock_display", "Handysperre")])),
+        buttons(call("Handy sperren", "lock_device", icon="mdi:lock",
+                     confirm="Alle Kinder-Apps dieses Geräts sperren?"),
+                call("Handy freigeben", "unlock_device", icon="mdi:lock-open-outline",
+                     confirm="Komplettsperre aufheben? Andere Regeln bleiben aktiv.")),
+        heading("Hörzeit", "mdi:headphones"), adjust_cards(device, "device", "Hörzeit"),
+        heading("Bildschirmzeit", "mdi:monitor"), adjust_cards(device, "screen", "Bildschirmzeit"),
         buttons(call("Beide Budgets sperren", "block_budgets", icon="mdi:lock",
                      confirm="Beide Zeitbudgets dieses Geräts sperren? Ausgenommene Apps bleiben ausgenommen."),
                 call("Manuelle Budgetsperre aufheben", "unblock_budgets", icon="mdi:lock-open-outline",
@@ -200,11 +278,12 @@ def add_device(views, device, custom_cards):
     if player:
         overview.append({"type": "media-control", "entity": player})
     overview.append(input_card(id_of("message"), device, custom_cards))
-    add("Übersicht", *overview)
-    add("Zeitverwaltung", group("Zusatzzeit und erweiterte Regeln", rows("scope", "bonus", "blocked", "enabled", "result")),
+    add(detail, *overview)
+    add(detail, group("Zeitkorrektur und erweiterte Regeln", rows("scope", "bonus", "blocked", "enabled", "result")),
         {"type": "markdown", "content": "Standardlimits direkt in Übersicht oder Apps einstellen (0 = unbegrenzt; andere Regeln gelten weiterhin). "
          "Für abweichende Zusatzzeit oder einzelne manuelle Sperren hier den Regelbereich auswählen und den Auftrag bestätigen."},
-        buttons(call("Zusatzzeit vergeben", "bonus_add"), call("Manuelle Sperre übernehmen", "blocked")),
+        buttons(call("Zusatzzeit vergeben", "bonus_add"), call("Zeit abziehen", "bonus_subtract")),
+        call("Manuelle Sperre übernehmen", "blocked"),
         call("Tageslimit-Hauptschalter übernehmen", "limits_enabled"))
     add("Zeitverwaltung", group(title, rows("scope", "week", "windows", "travel", "source_day", "target_day", "result") +
                  attrs("device", [("weekly_limits", "Hörbudgets Mo–So"), ("schedule", "Hörzeitfenster")]) +
@@ -227,29 +306,24 @@ def add_device(views, device, custom_cards):
         heading("Schnelltexte", "mdi:message-text-outline"),
         *(input_card(id_of(f"quick_{i}"), device, custom_cards, quick=i) for i in range(1, 7)),
         group("Automatische Ansagen", rows("warn", *notice_controls)))
-    app_cards = []
-    for category, label in (("hearing", "Hör-Apps"), ("screen", "Bildschirm-Apps"),
-                            ("other", "Ausgenommen / nicht zugeordnet")):
-        app_rows = []
-        for pkg, name in sorted(device.apps.items(), key=lambda item: (item[1].casefold(), item[0])):
-            actual = device.get(pkg).get("category")
-            classified = actual if actual in ("hearing", "screen") else "other"
-            key = scope_key(pkg)
-            if classified != category or not id_of(key):
-                continue
-            app_rows.extend([{"type": "section", "label": name}])
-            app_rows.extend(attrs(key, [("remaining_minutes_display", "Nutzbare Restzeit"),
-                                        ("active_base_minutes", "Limit heute (Min.)")]))
-            app_rows.extend(limit_row(pkg, "Standardlimit (0 = unbegrenzt)"))
-            app_rows.extend(attrs(key, [("manual_block_display", "Manuelle App-Sperre")]))
-        if app_rows:
-            app_cards.append(group(label, app_rows))
-    add("Apps", *app_cards,
-        {"type": "markdown", "content": "Standardlimit = dauerhafter Basiswert. Wochenpläne können das heutige Limit ändern. "
-         "Die nutzbare Restzeit berücksichtigt auch das jeweilige Gerätebudget. Kategoriegruppen entsprechen dem Exportzeitpunkt."},
-        group("Erweiterte App-Regeln", rows("scope", "category", "bonus", "blocked", "result")),
-        buttons(call("Kategorie übernehmen", "category"), call("App-Zusatzzeit vergeben", "bonus_add")),
-        call("App-Sperre übernehmen", "blocked"))
+    app_cards = [heading("App-Zeiten und Kategorien", "mdi:apps")]
+    for pkg, name in sorted(device.apps.items(), key=lambda item: (item[1].casefold(), item[0])):
+        key = scope_key(pkg)
+        if not id_of(key):
+            continue
+        app_rows = rows(key + "_live_category")
+        app_rows += attrs(key, [("remaining_minutes_display", "Nutzbare Restzeit"),
+                                ("active_base_minutes", "Limit heute (Min.)"),
+                                ("deducted_minutes_display", "Heute abgezogen (Min.)")])
+        app_rows += limit_row(pkg, "Standardlimit (0 = unbegrenzt)")
+        app_rows += attrs(key, [("manual_block_display", "Manuelle App-Sperre")])
+        app_cards.extend([group(name, app_rows),
+                          adjust_cards(device, pkg, name, increments=(-15, -5, 5, 15)),
+                          buttons(call("App sperren", "app_block", package=pkg, icon="mdi:lock",
+                                       confirm=name + " sperren?"),
+                                  call("App freigeben", "app_unblock", package=pkg, icon="mdi:lock-open-outline",
+                                       confirm=name + " – manuelle Sperre aufheben?"))])
+    add(detail, *app_cards)
     add("System", group(title, rows("teams") + attrs("teams", [
         ("prepared", "Eingerichtet"), ("supervised", "Lokal beaufsichtigt"),
         ("screen_exempt", "Von Bildschirmzeit ausgenommen"), ("microphone", "Mikrofonrecht"),

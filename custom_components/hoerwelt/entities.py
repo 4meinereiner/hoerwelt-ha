@@ -10,7 +10,7 @@ from homeassistant.components.text import TextEntity
 from homeassistant.helpers.entity import Entity, EntityCategory
 from homeassistant.exceptions import HomeAssistantError
 
-from .runtime import DOMAIN, NOTICES, announcement_key, require_parent
+from .runtime import DOMAIN, NOTICES, NO_TARGET, TEAMS, announcement_key, require_parent, target_options
 
 NUMBERS = {
     "limit": ("Tageslimit (0 = unbegrenzt)", 0, 1440, 60), "bonus": ("Zusatzzeit (Min.)", 1, 1440, 10),
@@ -166,6 +166,68 @@ class ControlSelect(ParentControl, SelectEntity):
         await self.put(option)
 
 
+class TargetSelect(ParentControl, SelectEntity):
+    """Ephemeral dashboard selection. Actual actions carry explicit target IDs."""
+
+    def __init__(self, device):
+        super().__init__(device, "quick_target", "Schnellsteuerung · Ziel")
+
+    def mapping(self):
+        return target_options(self.device.hass.data[DOMAIN + "_h11"].values())
+
+    @property
+    def options(self):
+        return list(self.mapping())
+
+    @property
+    def current_option(self):
+        return next((label for label, ids in self.mapping().items()
+                     if ids == self.device.quick_targets), NO_TARGET)
+
+    async def async_select_option(self, option):
+        context = self._parent_context
+        self._parent_context = None
+        await require_parent(self.hass, context)
+        mapping = self.mapping()
+        if option not in mapping:
+            raise HomeAssistantError("Unbekanntes Ziel.")
+        self.device.quick_targets = mapping[option]
+        self.device.changed()
+
+
+class LiveCategory(ParentControl, SelectEntity):
+    values = {"Hörzeit": "hearing", "Bildschirmzeit": "screen", "Ausgenommen": "exempt"}
+
+    def __init__(self, device, scope, label):
+        super().__init__(device, scope_key(scope) + "_live_category", label + " · Zeitkategorie")
+        self.scope = scope
+
+    @property
+    def options(self):
+        return [label for label in self.values if self.scope != TEAMS or label != "Hörzeit"]
+
+    @property
+    def available(self):
+        state = self.device.get(self.scope)
+        return self.scope in self.device.apps and type(state.get("revision")) is int and state.get("category") in self.values.values()
+
+    @property
+    def current_option(self):
+        if not self.available:
+            return None
+        category = self.device.get(self.scope).get("category")
+        return next((label for label in self.options if self.values[label] == category), None)
+
+    async def async_select_option(self, option):
+        context = self._parent_context
+        self._parent_context = None
+        await require_parent(self.hass, context)
+        if not self.available or option not in self.options:
+            raise HomeAssistantError("Kein aktueller App-Regelstand oder ungültige Kategorie.")
+        if option != self.current_option:
+            await self.device.send_policy(self.scope, "category", self.values[option])
+
+
 def scope_key(scope):
     if scope in GROUPS:
         return scope
@@ -216,7 +278,7 @@ class Snapshot(H1Entity, SensorEntity):
             return None
         data = self.device.get(self.scope)
         allow = {
-            "app", "category", "combined_remaining_seconds", "combined_block_reasons", "remaining_seconds",
+            "app", "category", "device_locked", "device_lock_status", "deducted_seconds", "combined_remaining_seconds", "combined_block_reasons", "remaining_seconds",
             "block_reasons", "used_seconds", "grant_seconds", "bonus_minutes", "weekly_limits", "schedule",
             "travel_until", "limit_minutes", "active_base_minutes", "limits_enabled", "blocked", "installed",
             "day", "revision", "device_owner", "kiosk_locked", "accessibility", "permission", "foreground_reliable",
@@ -231,6 +293,16 @@ class Snapshot(H1Entity, SensorEntity):
                 value = data.get(source)
                 if type(value) is int and value >= 0:
                     attributes[output] = round(value / 60, 1)
+            if type(data.get("device_locked")) is bool:
+                attributes["device_lock_display"] = ({
+                    "parent_mode": "Sperre aktiv · Elternmodus",
+                    "android_block_failed": "Sperre aktiv · Android-Fehler",
+                    "active": "Gesperrt",
+                }.get(data.get("device_lock_status"), "Sperre aktiv") if data["device_locked"] else "Freigegeben")
+            else:
+                attributes["device_lock_display"] = "Nicht unterstützt / unbekannt"
+            if type(data.get("deducted_seconds")) is int:
+                attributes["deducted_minutes_display"] = round(data["deducted_seconds"] / 60, 1)
             if type(data.get("blocked")) is bool:
                 attributes["manual_block_display"] = "Aktiv" if data["blocked"] else "Aus"
             remaining_key = "combined_remaining_seconds" if self.scope not in GROUPS else "remaining_seconds"

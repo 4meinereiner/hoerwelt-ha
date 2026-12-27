@@ -1,6 +1,6 @@
 dashboard:
   name: Elternzentrale exportieren
-  description: Erzeugt sechs responsive Ansichten mit aktuellen Entitäts-IDs für den Rohkonfigurationseditor.
+  description: Erzeugt eine Übersicht, Geräteansichten und weitere responsive Ansichten mit aktuellen Entitäts-IDs für den Rohkonfigurationseditor.
   fields:
     custom_cards:
       default: true
