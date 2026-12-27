@@ -1,0 +1,58 @@
+name: Publish checked Hörwelt 0.3.8 test release
+on:
+  push:
+    branches: ['release-test/0.3.8']
+    paths: ['.github/workflows/publish-038-test.yml']
+permissions: {}
+jobs:
+  prerelease:
+    if: github.repository == '4meinereiner/hoerwelt-ha' && github.ref == 'refs/heads/release-test/0.3.8'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: 4meinereiner/hoerwelt-ha
+      APPROVED_SHA: a18e5a6e11e08a2d8a1e5f0f58c2263e091f27af
+      APPROVED_RUN: '52172375247'
+      TAG: v0.3.8
+    steps:
+      - name: Verify the exact previous successful test run and version
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$APPROVED_RUN" | jq -e --arg sha "$APPROVED_SHA" '.head_sha == $sha and .head_branch == "feature/0.3.8-central" and .event == "push" and .path == ".github/workflows/h11.yml" and .status == "completed" and .conclusion == "success"'
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$APPROVED_RUN/jobs?per_page=100")
+          for job in 'manifest' 'security-lint' 'marketplace' 'test (2026.11)' 'test (2026.12)' 'broker-lab (2026.11)' 'broker-lab (2026.12)' 'acceptance-package'; do
+            jq -e --arg name "$job" '[.jobs[] | select(.name == $name and .conclusion == "success")] | length == 1' <<< "$jobs"
+          done
+          gh api "repos/$GH_REPO/contents/custom_components/hoerwelt/manifest.json?ref=$APPROVED_SHA" --jq '.content' | base64 --decode | jq -e '.version == "0.3.8" and .domain == "hoerwelt"'
+      - name: Publish only the already verified commit as a prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh api "repos/$GH_REPO/git/ref/tags/$TAG" > tag.json 2>/dev/null; then
+            gh api --method POST "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$APPROVED_SHA" > /dev/null
+            gh api "repos/$GH_REPO/git/ref/tags/$TAG" > tag.json
+          fi
+          jq -e --arg sha "$APPROVED_SHA" '.object.type == "commit" and .object.sha == $sha' tag.json
+          if gh release view "$TAG" --json isPrerelease >/dev/null 2>&1; then
+            gh release view "$TAG" --json isPrerelease | jq -e '.isPrerelease == true'
+            exit 0
+          fi
+          cat > notes.md <<'EOF'
+          **Testversion – keine stabile Freigabe.** Alle sieben Pflichtprüfjobs und der Testpaket-Build sind bestanden; reale Geräte- und Frontend-Abnahme steht aus.
+
+          - Zentrale Zielauswahl Handy 1 / Handy 2 / Beide; gemeinsame Durchsagen, Komplettsperre und Freigabe.
+          - Separate Geräteansichten, Zeit hinzufügen/abziehen, App-Kategorie/Limit/Sperre direkt verwalten.
+          - Wochenplanung, Statistik, vorhandene Geräte-IDs und bisherige Funktionen bleiben erhalten.
+          - Zeitabzug und Komplettsperre erfordern Android Build 87 oder neuer; Build 88 ist kompatibel.
+          - Vor dem Dashboard-Neuexport eigene Anpassungen sichern. In HACS bei Bedarf Vorabversionen anzeigen und 0.3.8 wählen.
+
+          Geprüfter Commit: `a18e5a6e11e08a2d8a1e5f0f58c2263e091f27af`.
+          [Erfolgreicher Prüflauf](https://github.com/4meinereiner/hoerwelt-ha/actions/runs/52172375247).
+          Stabile v0.3.7 bleibt verfügbar. Keine Änderung an produktiven HA-Systemen.
+          EOF
+          gh release create "$TAG" --verify-tag --title 'Hörwelt 0.3.8 – Testversion' --notes-file notes.md --prerelease --latest=false
+          gh api "repos/$GH_REPO/releases/tags/$TAG" | jq -e '.prerelease == true and .draft == false and .tag_name == "v0.3.8"'
